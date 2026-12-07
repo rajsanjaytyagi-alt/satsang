@@ -76,10 +76,39 @@ describe('demo store mirrors the database rules', () => {
   it('only admins post notices; teachers can still add events', () => {
     const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
     demo.setMemberRole(me.id, 'teacher');
-    expect(() => demo.addAnnouncement(DEMO_TEMPLE_ID, 'Hi', 'There')).toThrow();
+    expect(() => demo.addAnnouncement(DEMO_TEMPLE_ID, { title: 'Hi', body: 'There', segmentIds: [], sendAt: null, repeat: 'none', pinned: false })).toThrow();
     const start = new Date().toISOString();
     expect(() =>
       demo.addEvent({ org_id: DEMO_TEMPLE_ID, title: 'Class', details: null, location: null, starts_at: start, ends_at: null })
     ).not.toThrow();
+  });
+
+  it('shows group notices only to people in that group, but admins see all', () => {
+    const youthNotice = (n: { title: string }) => n.title === 'Youth bhajan night';
+    expect(demo.announcements(DEMO_TEMPLE_ID).some(youthNotice)).toBe(true); // admin
+    const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
+    demo.setMemberRole(me.id, 'member');
+    expect(demo.announcements(DEMO_TEMPLE_ID).some(youthNotice)).toBe(false);
+    const youth = demo.segments(DEMO_TEMPLE_ID).find((s) => s.name === 'Youth')!;
+    demo.joinSegment(youth.id, me.id);
+    expect(demo.announcements(DEMO_TEMPLE_ID).some(youthNotice)).toBe(true);
+  });
+
+  it('holds scheduled notices back from the feed, and repeats weekly ones', () => {
+    const later = new Date(Date.now() + 2 * 86400000);
+    demo.addAnnouncement(DEMO_TEMPLE_ID, { title: 'Later', body: 'x', segmentIds: [], sendAt: later, repeat: 'none', pinned: false });
+    expect(demo.announcements(DEMO_TEMPLE_ID).some((n) => n.title === 'Later')).toBe(false);
+    expect(demo.scheduledAnnouncements(DEMO_TEMPLE_ID).some((n) => n.title === 'Later')).toBe(true);
+    demo.addAnnouncement(DEMO_TEMPLE_ID, { title: 'Weekly', body: 'x', segmentIds: [], sendAt: null, repeat: 'weekly', pinned: false });
+    expect(demo.announcements(DEMO_TEMPLE_ID).some((n) => n.title === 'Weekly')).toBe(true);
+    expect(demo.scheduledAnnouncements(DEMO_TEMPLE_ID).filter((n) => n.title === 'Weekly')).toHaveLength(1);
+  });
+
+  it('counts reads for admins', () => {
+    const fresh = demo.announcements(DEMO_TEMPLE_ID).find((n) => !n.read)!;
+    const before = demo.readStats(DEMO_TEMPLE_ID)[fresh.id].reads;
+    demo.markRead([fresh.id]);
+    expect(demo.readStats(DEMO_TEMPLE_ID)[fresh.id].reads).toBe(before + 1);
+    expect(demo.announcements(DEMO_TEMPLE_ID).find((n) => n.id === fresh.id)?.read).toBe(true);
   });
 });

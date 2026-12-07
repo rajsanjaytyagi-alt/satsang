@@ -129,6 +129,11 @@ export type OrgEvent = {
   created_at: string;
 };
 
+export type NoticeAudience = 'everyone' | 'segments';
+export type NoticeStatus = 'scheduled' | 'sent';
+export type NoticeRepeat = 'none' | 'weekly' | 'monthly';
+
+/** A notice (broadcast). Posted through the post_announcement RPC. */
 export type Announcement = {
   id: string;
   org_id: string;
@@ -138,7 +143,20 @@ export type Announcement = {
   author_name: string | null;
   created_by: string | null;
   created_at: string;
+  /** Everyone, or only the groups in announcement_segments. */
+  audience: NoticeAudience;
+  /** Members only ever see sent notices. */
+  status: NoticeStatus;
+  /** When it goes (or went) out. */
+  send_at: string;
+  published_at: string | null;
+  repeat: NoticeRepeat;
+  /** Also send a push notification when it goes out. */
+  push: boolean;
 };
+
+export type AnnouncementSegment = { announcement_id: string; segment_id: string };
+export type AnnouncementRead = { announcement_id: string; user_id: string; read_at: string };
 
 export type RequestPrayer = {
   request_id: string;
@@ -197,7 +215,13 @@ export type Database = {
         'visibility' | 'answered_at'
       >;
       events: TableDef<OrgEvent, 'id' | 'created_at' | 'created_by', 'details' | 'location' | 'ends_at'>;
-      announcements: TableDef<Announcement, 'id' | 'created_at' | 'created_by' | 'author_name', 'pinned'>;
+      announcements: TableDef<
+        Announcement,
+        'id' | 'created_at' | 'created_by' | 'author_name' | 'published_at' | 'status',
+        'pinned' | 'audience' | 'repeat' | 'push'
+      >;
+      announcement_segments: TableDef<AnnouncementSegment, never>;
+      announcement_reads: TableDef<AnnouncementRead, 'read_at' | 'user_id'>;
       push_tokens: TableDef<
         PushToken,
         'updated_at' | 'user_id',
@@ -219,6 +243,23 @@ export type Database = {
       };
       leave_org: { Args: { target_org_id: string }; Returns: undefined };
       set_member_role: { Args: { target_member_id: string; new_role: OrgRole }; Returns: Member };
+      post_announcement: {
+        Args: {
+          target_org_id: string;
+          notice_title: string;
+          notice_body: string;
+          segment_ids?: string[] | null;
+          send_time?: string | null;
+          repeat_rule?: NoticeRepeat;
+          is_pinned?: boolean;
+          send_push?: boolean;
+        };
+        Returns: Announcement;
+      };
+      announcement_read_stats: {
+        Args: { target_org_id: string };
+        Returns: { announcement_id: string; audience_count: number; read_count: number }[];
+      };
       pray_for_request: { Args: { target_request_id: string }; Returns: number };
       list_prayer_requests: { Args: { target_org_id: string }; Returns: (PrayerRequest & { prayed: boolean })[] };
       register_push_token: { Args: { device_token: string; device_platform: string }; Returns: PushToken };

@@ -196,12 +196,13 @@ function makeShadow(colors: Palette, scheme: Scheme) {
   } as const;
 }
 
-export type Tone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info';
+export type Tone = 'neutral' | 'primary' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
 function makeTones(colors: Palette): Record<Tone, { fg: string; bg: string }> {
   return {
     neutral: { fg: colors.textMuted, bg: colors.surfaceMuted },
     primary: { fg: colors.primary, bg: colors.primarySoft },
+    accent: { fg: colors.accent, bg: colors.accentSoft },
     success: { fg: colors.success, bg: colors.successSoft },
     warning: { fg: colors.warning, bg: colors.warningSoft },
     danger: { fg: colors.danger, bg: colors.dangerSoft },

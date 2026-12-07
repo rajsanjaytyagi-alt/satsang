@@ -1,3 +1,4 @@
+import type { NewNotice, Notice, ReadStats } from '@/lib/data/announcements';
 import type {
   Announcement,
   JournalEntry,
@@ -56,7 +57,11 @@ interface DemoDb {
   /** Request ids the demo user has said they're praying for. */
   prayedFor: Set<string>;
   events: OrgEvent[];
-  announcements: Announcement[];
+  announcements: (Announcement & { segment_ids: string[] })[];
+  /** Notice ids the demo user has opened. */
+  reads: Set<string>;
+  /** How many other people have opened each notice (for read counts). */
+  otherReads: Record<string, number>;
 }
 
 const ME = 'Simran Arora';
@@ -141,10 +146,15 @@ function seed(): DemoDb {
     segment(G, 'Punjabi school parents', 'open'),
     segment(G, 'Committee', 'assigned'),
   ];
+  const inGroup = (org: string, name: string, users: string[]): [string, string][] => users.map((u) => [segmentId(org, name), memberId(org, u)]);
   const segmentMembers: [string, string][] = [
-    [segmentId(T, 'Volunteers'), memberId(T, DEMO_USER_ID)],
-    [segmentId(T, 'Committee'), memberId(T, DEMO_USER_ID)],
-    [segmentId(G, 'Langar sevadars'), memberId(G, DEMO_USER_ID)],
+    ...inGroup(T, 'Volunteers', [DEMO_USER_ID, 'demo-vikram', 'demo-kavita', 'demo-sunita']),
+    ...inGroup(T, 'Committee', [DEMO_USER_ID, 'demo-meera']),
+    ...inGroup(T, 'Youth', ['demo-arjun']),
+    ...inGroup(T, 'Seniors', ['demo-sunita']),
+    ...inGroup(G, 'Langar sevadars', [DEMO_USER_ID, 'demo-manjit', 'demo-jaswinder', 'demo-navdeep']),
+    ...inGroup(G, 'Punjabi school parents', ['demo-amrit', 'demo-navdeep']),
+    ...inGroup(G, 'Committee', ['demo-harpreet']),
   ];
 
   const journal: JournalEntry[] = [
@@ -230,26 +240,60 @@ function seed(): DemoDb {
     event(G, 'Sunday diwan and langar', sunday + 7, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.'),
   ];
 
-  const notice = (org_id: string, title: string, body: string, author: string, by: string, ago: number, pinned = false): Announcement => ({
-    id: uid('notice'),
-    org_id,
-    title,
-    body,
-    pinned,
-    author_name: author,
-    created_by: by,
-    created_at: minutesAgo(ago),
-  });
-  const announcements: Announcement[] = [
-    notice(T, 'Welcome to the demo temple', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, true),
-    notice(T, 'Prasad roster for December', 'Thank you to everyone who signed up. The list is on the noticeboard in the hall. A few Sundays still need helpers.', 'Meera Patel', 'demo-meera', 60 * 28),
+  const notice = (
+    org_id: string,
+    title: string,
+    body: string,
+    author: string,
+    by: string,
+    ago: number,
+    extra: Partial<Announcement> & { segment_ids?: string[] } = {}
+  ): Announcement & { segment_ids: string[] } => {
+    const at = minutesAgo(ago);
+    const { segment_ids = [], ...rest } = extra;
+    return {
+      id: uid('notice'),
+      org_id,
+      title,
+      body,
+      pinned: false,
+      author_name: author,
+      created_by: by,
+      created_at: at,
+      audience: segment_ids.length ? 'segments' : 'everyone',
+      status: 'sent',
+      send_at: at,
+      published_at: at,
+      repeat: 'none',
+      push: true,
+      ...rest,
+      segment_ids,
+    };
+  };
+  const scheduled = (days: number, hour: number): Partial<Announcement> => ({ status: 'scheduled', send_at: atDay(days, hour), published_at: null });
+  const announcements = [
+    notice(T, 'Welcome to the demo temple', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, { pinned: true }),
+    notice(T, 'Prasad roster for December', 'Thank you to everyone who signed up. The list is on the noticeboard in the hall. A few Sundays still need helpers.', 'Meera Patel', 'demo-meera', 60 * 28, { segment_ids: [segmentId(T, 'Volunteers')] }),
     notice(T, 'Parking during the school holidays', 'The side car park is closed for resurfacing until mid-January. Street parking is available on Park Road.', 'Meera Patel', 'demo-meera', 60 * 24 * 4),
-    notice(G, 'Welcome to the demo gurdwara', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, true),
-    notice(G, 'Langar seva this Sunday', 'We need four more sevadars for washing up after langar. Please speak to Harpreet Kaur ji at the kitchen.', 'Harpreet Kaur', 'demo-harpreet', 60 * 20),
-    notice(G, 'Punjabi school enrolments open', 'Enrolments for next term are open. Classes run on Monday afternoons for ages 6 to 12.', 'Harpreet Kaur', 'demo-harpreet', 60 * 24 * 3),
+    notice(T, 'Youth bhajan night', 'All young people welcome. Bring a friend!', 'Meera Patel', 'demo-meera', 60 * 24 * 2, { segment_ids: [segmentId(T, 'Youth')] }),
+    notice(T, 'Reminder: Sunday satsang', 'Satsang and kirtan at 10 am in the main hall, with prasad afterwards.', ME, DEMO_USER_ID, 0, {
+      ...scheduled(sunday - 1 || 7, 18),
+      repeat: 'weekly',
+    }),
+    notice(G, 'Welcome to the demo gurdwara', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, { pinned: true }),
+    notice(G, 'Langar seva this Sunday', 'We need four more sevadars for washing up after langar. Please speak to Harpreet Kaur ji at the kitchen.', 'Harpreet Kaur', 'demo-harpreet', 60 * 20, {
+      segment_ids: [segmentId(G, 'Langar sevadars')],
+    }),
+    notice(G, 'Punjabi school enrolments open', 'Enrolments for next term are open. Classes run on Monday afternoons for ages 6 to 12.', 'Harpreet Kaur', 'demo-harpreet', 60 * 24 * 3, {
+      segment_ids: [segmentId(G, 'Punjabi school parents')],
+    }),
+    notice(G, 'Sukhmani Sahib path this Saturday', 'Path starts at 8 am in the darbar hall. Langar follows.', ME, DEMO_USER_ID, 0, scheduled(saturday - 1 || 6, 19)),
   ];
+  // The welcome notices and older ones are already read; the newest are not.
+  const reads = new Set(announcements.filter((n) => n.status === 'sent' && Date.now() - Date.parse(n.created_at) > 3 * 24 * 3600 * 1000).map((n) => n.id));
+  const otherReads = Object.fromEntries(announcements.map((n, i) => [n.id, [5, 2, 5, 0, 0, 5, 2, 1, 0][i] ?? 0]));
 
-  return { profile, traditions, orgs, members, segments, segmentMembers, journal, requests, prayedFor: new Set(), events, announcements };
+  return { profile, traditions, orgs, members, segments, segmentMembers, journal, requests, prayedFor: new Set(), events, announcements, reads, otherReads };
 }
 
 let db: DemoDb = seed();
@@ -263,6 +307,35 @@ const newestFirst = <T extends { created_at: string }>(a: T, b: T) => b.created_
 
 function myRole(orgId: string): OrgRole | null {
   return db.members.find((m) => m.org_id === orgId && m.user_id === DEMO_USER_ID)?.role ?? null;
+}
+
+function mySegmentIds(orgId: string) {
+  const me = db.members.find((m) => m.org_id === orgId && m.user_id === DEMO_USER_ID);
+  return me ? db.segmentMembers.filter(([, m]) => m === me.id).map(([s]) => s) : [];
+}
+
+function nextSendAt(from: string, repeat: Announcement['repeat']) {
+  const d = new Date(from);
+  if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+  if (repeat === 'monthly') d.setMonth(d.getMonth() + 1);
+  return d.toISOString();
+}
+
+/** Queues the next copy of a repeating notice that has just gone out. */
+function scheduleNext(src: DemoDb['announcements'][number]) {
+  if (src.repeat === 'none') return;
+  const copyRow = { ...src, id: uid('notice'), status: 'scheduled' as const, send_at: nextSendAt(src.send_at, src.repeat), published_at: null, segment_ids: [...src.segment_ids] };
+  db.announcements.push(copyRow);
+  db.otherReads[copyRow.id] = 0;
+}
+
+function publishDue() {
+  const now = new Date().toISOString();
+  for (const a of db.announcements.filter((x) => x.status === 'scheduled' && x.send_at <= now)) {
+    a.status = 'sent';
+    a.published_at = now;
+    scheduleNext(a);
+  }
 }
 
 export const demo = {
@@ -394,26 +467,72 @@ export const demo = {
     db.events = db.events.filter((e) => e.id !== id);
   },
 
-  // Announcements
-  announcements: (orgId: string) =>
-    db.announcements
-      .filter((a) => a.org_id === orgId)
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || newestFirst(a, b))
-      .map(copy),
-  addAnnouncement: (orgId: string, title: string, body: string) => {
+  // Notices: the same visibility rules as the database. Due scheduled
+  // notices go out whenever the feed is read (the database uses pg_cron).
+  announcements: (orgId: string): Notice[] => {
+    publishDue();
+    const isAdmin = myRole(orgId) === 'admin';
+    const mine = mySegmentIds(orgId);
+    return db.announcements
+      .filter((a) => a.org_id === orgId && a.status === 'sent')
+      .filter((a) => isAdmin || a.audience === 'everyone' || a.segment_ids.some((id) => mine.includes(id)))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.published_at ?? '').localeCompare(a.published_at ?? ''))
+      .map((a) => ({ ...a, segment_ids: [...a.segment_ids], read: db.reads.has(a.id) }));
+  },
+  scheduledAnnouncements: (orgId: string): Notice[] => {
+    publishDue();
+    if (myRole(orgId) !== 'admin') return [];
+    return db.announcements
+      .filter((a) => a.org_id === orgId && a.status === 'scheduled')
+      .sort((a, b) => a.send_at.localeCompare(b.send_at))
+      .map((a) => ({ ...a, segment_ids: [...a.segment_ids], read: false }));
+  },
+  addAnnouncement: (orgId: string, n: NewNotice) => {
     if (myRole(orgId) !== 'admin') throw new Error('Only an admin can post notices.');
-    const a: Announcement = {
+    if (n.segmentIds.some((id) => db.segments.find((s) => s.id === id)?.org_id !== orgId)) throw new Error('Unknown group.');
+    const now = new Date();
+    const goesNow = !n.sendAt || n.sendAt.getTime() <= now.getTime() + 60000;
+    const sendAt = (goesNow ? now : n.sendAt!).toISOString();
+    const a = {
       id: uid('notice'),
       org_id: orgId,
-      title: title.trim(),
-      body: body.trim(),
-      pinned: false,
+      title: n.title.trim(),
+      body: n.body.trim(),
+      pinned: n.pinned,
       author_name: db.profile.display_name,
       created_by: DEMO_USER_ID,
-      created_at: new Date().toISOString(),
+      created_at: now.toISOString(),
+      audience: n.segmentIds.length ? ('segments' as const) : ('everyone' as const),
+      status: goesNow ? ('sent' as const) : ('scheduled' as const),
+      send_at: sendAt,
+      published_at: goesNow ? now.toISOString() : null,
+      repeat: n.repeat,
+      push: true,
+      segment_ids: [...new Set(n.segmentIds)],
     };
     db.announcements.push(a);
+    db.otherReads[a.id] = 0;
+    if (goesNow) scheduleNext(a);
     return copy(a);
+  },
+  markRead: (ids: string[]) => {
+    for (const id of ids) db.reads.add(id);
+  },
+  readStats: (orgId: string): ReadStats => {
+    if (myRole(orgId) !== 'admin') return {};
+    const orgMembers = db.members.filter((m) => m.org_id === orgId);
+    return Object.fromEntries(
+      db.announcements
+        .filter((a) => a.org_id === orgId && a.status === 'sent')
+        .map((a) => {
+          const audience =
+            a.audience === 'everyone'
+              ? orgMembers.length
+              : new Set(db.segmentMembers.filter(([s]) => a.segment_ids.includes(s)).map(([, m]) => m)).size;
+          const reads = Math.min(audience, (db.otherReads[a.id] ?? 0) + (db.reads.has(a.id) ? 1 : 0));
+          return [a.id, { audience, reads }];
+        })
+    );
   },
   deleteAnnouncement: (id: string) => {
     db.announcements = db.announcements.filter((a) => a.id !== id);

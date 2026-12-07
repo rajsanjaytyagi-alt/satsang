@@ -20,6 +20,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
             key={o.value}
             accessibilityRole="radio"
             aria-checked={active}
+            accessibilityLabel={o.label}
             onPress={() => onChange(o.value)}
             style={[styles.segment, active && styles.segmentActive]}>
             <Text style={[styles.text, active && styles.textActive]} numberOfLines={1}>
