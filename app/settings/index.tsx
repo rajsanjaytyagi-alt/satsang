@@ -27,7 +27,7 @@ export default function SettingsScreen() {
   const { preference } = useAppearance();
   const { profile, current, memberships, isDemo, session, signOut } = useAuth();
   // Admins who'd leave a community with no admin must confirm its deletion.
-  const soleAdminOf = memberships.filter((m) => m.member.role === 'admin').map((m) => m.community.name);
+  const soleAdminOf = memberships.filter((m) => m.member.role === 'admin').map((m) => m.org.name);
   const [reporting, setReporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -59,7 +59,7 @@ export default function SettingsScreen() {
             </Text>
             {current && (
               <Text style={styles.meta} numberOfLines={1}>
-                {ROLE_LABEL[current.member.role]} · {current.community.name}
+                {ROLE_LABEL[current.member.role]} · {current.org.name}
               </Text>
             )}
             <Text style={styles.meta} numberOfLines={1}>

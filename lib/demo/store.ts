@@ -1,22 +1,30 @@
 import type {
   Announcement,
-  Community,
-  CommunityEvent,
-  CommunityMember,
-  CommunityRole,
   JournalEntry,
+  Member,
+  Org,
+  OrgEvent,
+  OrgRole,
   PrayerRequest,
   Profile,
   RequestVisibility,
+  Segment,
+  SegmentKind,
+  Tradition,
 } from '@/types/database';
 
 // In-memory sample data used by demo mode. Shapes match the Supabase rows
 // exactly so the data layer can return either interchangeably. Everything
 // here is fictional and labelled as a demo. State resets each time demo mode
 // is entered.
+//
+// The demo is also the pilot sales tool: one Hindu temple and one Sikh
+// gurdwara, with the demo person an admin of both, so a committee can see
+// the admin tools and (with the role switcher) the member view.
 
 export const DEMO_USER_ID = 'demo-user';
-const CID = 'demo-community';
+export const DEMO_TEMPLE_ID = 'demo-temple';
+export const DEMO_GURDWARA_ID = 'demo-gurdwara';
 
 let counter = 0;
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -37,43 +45,107 @@ function untilWeekday(weekday: number) {
 
 interface DemoDb {
   profile: Profile;
-  communities: Community[];
-  members: CommunityMember[];
+  traditions: Tradition[];
+  orgs: Org[];
+  members: Member[];
+  segments: Segment[];
+  /** [segment id, membership id] pairs. */
+  segmentMembers: [string, string][];
   journal: JournalEntry[];
   requests: PrayerRequest[];
   /** Request ids the demo user has said they're praying for. */
   prayedFor: Set<string>;
-  events: CommunityEvent[];
+  events: OrgEvent[];
   announcements: Announcement[];
 }
 
+const ME = 'Simran Arora';
+
 function seed(): DemoDb {
-  const profile: Profile = { id: DEMO_USER_ID, display_name: 'Priya Sharma', created_at: minutesAgo(60 * 24 * 40) };
-  const community: Community = {
-    id: CID,
-    name: 'Shanti Satsang (demo)',
-    tradition: 'Hindu',
-    join_code: 'SHANTI7',
-    created_by: DEMO_USER_ID,
-    created_at: minutesAgo(60 * 24 * 40),
-  };
-  const people: [string, string, CommunityRole][] = [
-    [DEMO_USER_ID, 'Priya Sharma', 'admin'],
-    ['demo-anand', 'Anand Iyer', 'leader'],
-    ['demo-meera', 'Meera Patel', 'leader'],
-    ['demo-vikram', 'Vikram Rao', 'member'],
-    ['demo-kavita', 'Kavita Nair', 'member'],
-    ['demo-sunita', 'Sunita Desai', 'member'],
-    ['demo-arjun', 'Arjun Mehta', 'member'],
+  const created = minutesAgo(60 * 24 * 40);
+  const profile: Profile = { id: DEMO_USER_ID, display_name: ME, locale: 'en', created_at: created };
+  const traditions: Tradition[] = [
+    { slug: 'hindu', name: 'Hindu', sort_order: 10 },
+    { slug: 'sikh', name: 'Sikh', sort_order: 20 },
   ];
-  const members: CommunityMember[] = people.map(([user_id, display_name, role], i) => ({
+  const orgs: Org[] = [
+    {
+      id: DEMO_TEMPLE_ID,
+      name: 'Shanti Mandir (demo)',
+      tradition: 'hindu',
+      kind: 'temple',
+      suburb: 'Sample Park',
+      join_code: 'SHANTI7',
+      prayer_requests_enabled: true,
+      status: 'pilot',
+      created_by: DEMO_USER_ID,
+      created_at: created,
+    },
+    {
+      id: DEMO_GURDWARA_ID,
+      name: 'Sangat Gurdwara (demo)',
+      tradition: 'sikh',
+      kind: 'gurdwara',
+      suburb: 'Sample Vale',
+      join_code: 'SANGAT8',
+      prayer_requests_enabled: false,
+      status: 'pilot',
+      created_by: DEMO_USER_ID,
+      created_at: created,
+    },
+  ];
+
+  const roster: [string, string, string, OrgRole][] = [
+    [DEMO_TEMPLE_ID, DEMO_USER_ID, ME, 'admin'],
+    [DEMO_TEMPLE_ID, 'demo-anand', 'Anand Iyer', 'teacher'],
+    [DEMO_TEMPLE_ID, 'demo-meera', 'Meera Patel', 'admin'],
+    [DEMO_TEMPLE_ID, 'demo-vikram', 'Vikram Rao', 'member'],
+    [DEMO_TEMPLE_ID, 'demo-kavita', 'Kavita Nair', 'member'],
+    [DEMO_TEMPLE_ID, 'demo-sunita', 'Sunita Desai', 'member'],
+    [DEMO_TEMPLE_ID, 'demo-arjun', 'Arjun Mehta', 'member'],
+    [DEMO_GURDWARA_ID, DEMO_USER_ID, ME, 'admin'],
+    [DEMO_GURDWARA_ID, 'demo-harpreet', 'Harpreet Kaur', 'admin'],
+    [DEMO_GURDWARA_ID, 'demo-gurdeep', 'Gurdeep Singh', 'teacher'],
+    [DEMO_GURDWARA_ID, 'demo-manjit', 'Manjit Kaur', 'member'],
+    [DEMO_GURDWARA_ID, 'demo-jaswinder', 'Jaswinder Singh', 'member'],
+    [DEMO_GURDWARA_ID, 'demo-navdeep', 'Navdeep Kaur', 'member'],
+    [DEMO_GURDWARA_ID, 'demo-amrit', 'Amrit Singh', 'member'],
+  ];
+  const members: Member[] = roster.map(([org_id, user_id, display_name, role], i) => ({
     id: `member-${i}`,
-    community_id: CID,
+    org_id,
     user_id,
     display_name,
     role,
     created_at: minutesAgo(60 * 24 * (40 - i)),
   }));
+  const memberId = (org: string, user: string) => members.find((m) => m.org_id === org && m.user_id === user)!.id;
+
+  const segmentId = (org_id: string, name: string) => `segment-${org_id}-${name.toLowerCase().replace(/\s+/g, '-')}`;
+  const segment = (org_id: string, name: string, kind: SegmentKind): Segment => ({
+    id: segmentId(org_id, name),
+    org_id,
+    name,
+    kind,
+    created_at: created,
+  });
+  const T = DEMO_TEMPLE_ID;
+  const G = DEMO_GURDWARA_ID;
+  const segments: Segment[] = [
+    segment(T, 'Youth', 'open'),
+    segment(T, 'Seniors', 'open'),
+    segment(T, 'Volunteers', 'open'),
+    segment(T, 'Committee', 'assigned'),
+    segment(G, 'Youth', 'open'),
+    segment(G, 'Langar sevadars', 'open'),
+    segment(G, 'Punjabi school parents', 'open'),
+    segment(G, 'Committee', 'assigned'),
+  ];
+  const segmentMembers: [string, string][] = [
+    [segmentId(T, 'Volunteers'), memberId(T, DEMO_USER_ID)],
+    [segmentId(T, 'Committee'), memberId(T, DEMO_USER_ID)],
+    [segmentId(G, 'Langar sevadars'), memberId(G, DEMO_USER_ID)],
+  ];
 
   const journal: JournalEntry[] = [
     {
@@ -102,17 +174,11 @@ function seed(): DemoDb {
     },
   ];
 
-  const request = (
-    author: string | null,
-    body: string,
-    visibility: RequestVisibility,
-    prayers: number,
-    ago: number
-  ): PrayerRequest => {
-    const m = members.find((x) => x.user_id === author);
+  const request = (author: string | null, body: string, visibility: RequestVisibility, prayers: number, ago: number): PrayerRequest => {
+    const m = members.find((x) => x.org_id === T && x.user_id === author);
     return {
       id: uid('request'),
-      community_id: CID,
+      org_id: T,
       author_id: author,
       author_name: visibility === 'anonymous' ? null : (m?.display_name ?? null),
       body,
@@ -131,66 +197,59 @@ function seed(): DemoDb {
 
   const sunday = untilWeekday(0) || 7;
   const wednesday = untilWeekday(3) || 7;
+  const saturday = untilWeekday(6) || 7;
   const event = (
+    org_id: string,
     title: string,
     days: number,
     hour: number,
     durationHours: number,
     location: string,
     details: string | null
-  ): CommunityEvent => ({
+  ): OrgEvent => ({
     id: uid('event'),
-    community_id: CID,
+    org_id,
     title,
     details,
     location,
     starts_at: atDay(days, hour),
     ends_at: atDay(days, hour + durationHours),
-    created_by: 'demo-anand',
+    created_by: org_id === T ? 'demo-anand' : 'demo-gurdeep',
     created_at: minutesAgo(60 * 24 * 7),
   });
-  const events: CommunityEvent[] = [
-    event('Bhagavad Gita study circle', wednesday, 19, 1, 'Community hall, room 2', 'Chapter 3 this week. All welcome, no experience needed.'),
-    event('Sunday satsang and kirtan', sunday, 10, 2, 'Community hall', 'Bhajans, a short talk and prasad afterwards.'),
-    event('Youth bhajan practice', sunday + 2, 17, 1, 'Music room', null),
-    event('Volunteer morning: garden and cleaning', sunday + 6, 8, 3, 'Community hall', 'Gloves provided. Bring a water bottle.'),
-    event('Sunday satsang and kirtan', sunday + 7, 10, 2, 'Community hall', 'Bhajans, a short talk and prasad afterwards.'),
+  const events: OrgEvent[] = [
+    event(T, 'Bhagavad Gita study circle', wednesday, 19, 1, 'Hall, room 2', 'Chapter 3 this week. All welcome, no experience needed.'),
+    event(T, 'Sunday satsang and kirtan', sunday, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.'),
+    event(T, 'Youth bhajan practice', sunday + 2, 17, 1, 'Music room', null),
+    event(T, 'Volunteer morning: garden and cleaning', sunday + 6, 8, 3, 'Temple grounds', 'Gloves provided. Bring a water bottle.'),
+    event(T, 'Sunday satsang and kirtan', sunday + 7, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.'),
+    event(G, 'Sukhmani Sahib path', saturday, 8, 2, 'Darbar hall', 'Join the sangat for the path. Langar follows.'),
+    event(G, 'Sunday diwan and langar', sunday, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.'),
+    event(G, 'Punjabi and Gurmat class (ages 6–12)', sunday + 1, 16, 1, 'Classroom 1', 'Gurmukhi reading and Sakhis. Parents, please collect on time.'),
+    event(G, 'Youth kirtan practice', sunday + 3, 18, 1, 'Classroom 2', null),
+    event(G, 'Sunday diwan and langar', sunday + 7, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.'),
   ];
 
+  const notice = (org_id: string, title: string, body: string, author: string, by: string, ago: number, pinned = false): Announcement => ({
+    id: uid('notice'),
+    org_id,
+    title,
+    body,
+    pinned,
+    author_name: author,
+    created_by: by,
+    created_at: minutesAgo(ago),
+  });
   const announcements: Announcement[] = [
-    {
-      id: uid('notice'),
-      community_id: CID,
-      title: 'Welcome to the demo community',
-      body: 'This is sample content so you can see how notices look. Nothing here is real.',
-      pinned: true,
-      author_name: 'Priya Sharma',
-      created_by: DEMO_USER_ID,
-      created_at: minutesAgo(60 * 24 * 10),
-    },
-    {
-      id: uid('notice'),
-      community_id: CID,
-      title: 'Prasad roster for December',
-      body: 'Thank you to everyone who signed up. The list is on the noticeboard in the hall. A few Sundays still need helpers.',
-      pinned: false,
-      author_name: 'Meera Patel',
-      created_by: 'demo-meera',
-      created_at: minutesAgo(60 * 28),
-    },
-    {
-      id: uid('notice'),
-      community_id: CID,
-      title: 'Parking during the school holidays',
-      body: 'The side car park is closed for resurfacing until mid-January. Street parking is available on Park Road.',
-      pinned: false,
-      author_name: 'Anand Iyer',
-      created_by: 'demo-anand',
-      created_at: minutesAgo(60 * 24 * 4),
-    },
+    notice(T, 'Welcome to the demo temple', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, true),
+    notice(T, 'Prasad roster for December', 'Thank you to everyone who signed up. The list is on the noticeboard in the hall. A few Sundays still need helpers.', 'Meera Patel', 'demo-meera', 60 * 28),
+    notice(T, 'Parking during the school holidays', 'The side car park is closed for resurfacing until mid-January. Street parking is available on Park Road.', 'Meera Patel', 'demo-meera', 60 * 24 * 4),
+    notice(G, 'Welcome to the demo gurdwara', 'This is sample content so you can see how notices look. Nothing here is real.', ME, DEMO_USER_ID, 60 * 24 * 10, true),
+    notice(G, 'Langar seva this Sunday', 'We need four more sevadars for washing up after langar. Please speak to Harpreet Kaur ji at the kitchen.', 'Harpreet Kaur', 'demo-harpreet', 60 * 20),
+    notice(G, 'Punjabi school enrolments open', 'Enrolments for next term are open. Classes run on Monday afternoons for ages 6 to 12.', 'Harpreet Kaur', 'demo-harpreet', 60 * 24 * 3),
   ];
 
-  return { profile, communities: [community], members, journal, requests, prayedFor: new Set(), events, announcements };
+  return { profile, traditions, orgs, members, segments, segmentMembers, journal, requests, prayedFor: new Set(), events, announcements };
 }
 
 let db: DemoDb = seed();
@@ -202,30 +261,63 @@ export function resetDemo() {
 const copy = <T extends object>(row: T): T => ({ ...row });
 const newestFirst = <T extends { created_at: string }>(a: T, b: T) => b.created_at.localeCompare(a.created_at);
 
-function myRole(communityId: string): CommunityRole | null {
-  return db.members.find((m) => m.community_id === communityId && m.user_id === DEMO_USER_ID)?.role ?? null;
+function myRole(orgId: string): OrgRole | null {
+  return db.members.find((m) => m.org_id === orgId && m.user_id === DEMO_USER_ID)?.role ?? null;
 }
 
 export const demo = {
   profile: () => copy(db.profile),
+  traditions: () => db.traditions.map(copy),
   renameSelf: (name: string) => {
     db.profile.display_name = name.trim();
     for (const m of db.members) if (m.user_id === DEMO_USER_ID) m.display_name = name.trim();
   },
 
-  // Communities
+  // Orgs
   memberships: () =>
     db.members
       .filter((m) => m.user_id === DEMO_USER_ID)
-      .map((m) => ({ member: copy(m), community: copy(db.communities.find((c) => c.id === m.community_id)!) })),
-  members: (communityId: string) =>
+      .map((m) => ({ member: copy(m), org: copy(db.orgs.find((o) => o.id === m.org_id)!) })),
+  members: (orgId: string) =>
     db.members
-      .filter((m) => m.community_id === communityId)
+      .filter((m) => m.org_id === orgId)
       .sort((a, b) => a.display_name.localeCompare(b.display_name))
       .map(copy),
-  setMemberRole: (memberId: string, role: CommunityRole) => {
+  setMemberRole: (memberId: string, role: OrgRole) => {
     const m = db.members.find((x) => x.id === memberId);
     if (m) m.role = role;
+  },
+  updateOrg: (orgId: string, changes: Partial<Pick<Org, 'name' | 'suburb' | 'prayer_requests_enabled'>>) => {
+    if (myRole(orgId) !== 'admin') throw new Error('Only an admin can change these settings.');
+    const org = db.orgs.find((o) => o.id === orgId);
+    if (org) Object.assign(org, changes);
+  },
+
+  // Segments: same rules as the database policies
+  segments: (orgId: string) =>
+    db.segments
+      .filter((s) => s.org_id === orgId)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(copy),
+  segmentIdsFor: (membershipId: string) => db.segmentMembers.filter(([, m]) => m === membershipId).map(([s]) => s),
+  addSegment: (orgId: string, name: string, kind: SegmentKind) => {
+    if (myRole(orgId) !== 'admin') throw new Error('Only an admin can create groups.');
+    db.segments.push({ id: uid('segment'), org_id: orgId, name: name.trim(), kind, created_at: new Date().toISOString() });
+  },
+  deleteSegment: (segmentId: string) => {
+    const seg = db.segments.find((s) => s.id === segmentId);
+    if (seg && myRole(seg.org_id) !== 'admin') throw new Error('Only an admin can remove groups.');
+    db.segments = db.segments.filter((s) => s.id !== segmentId);
+    db.segmentMembers = db.segmentMembers.filter(([s]) => s !== segmentId);
+  },
+  joinSegment: (segmentId: string, membershipId: string) => {
+    const seg = db.segments.find((s) => s.id === segmentId);
+    if (!seg) throw new Error('Group not found.');
+    if (seg.kind !== 'open' && myRole(seg.org_id) !== 'admin') throw new Error('Only an admin can add people to this group.');
+    if (!db.segmentMembers.some(([s, m]) => s === segmentId && m === membershipId)) db.segmentMembers.push([segmentId, membershipId]);
+  },
+  leaveSegment: (segmentId: string, membershipId: string) => {
+    db.segmentMembers = db.segmentMembers.filter(([s, m]) => !(s === segmentId && m === membershipId));
   },
 
   // Journal: only ever the demo user's own entries
@@ -245,19 +337,20 @@ export const demo = {
   },
 
   // Prayer requests: same visibility rule as the database policy
-  requests: (communityId: string) => {
-    const role = myRole(communityId);
-    const isLeader = role === 'admin' || role === 'leader';
+  requests: (orgId: string) => {
+    const role = myRole(orgId);
+    const isLeader = role === 'admin' || role === 'teacher';
     return db.requests
-      .filter((r) => r.community_id === communityId)
+      .filter((r) => r.org_id === orgId)
       .filter((r) => r.visibility !== 'leaders' || isLeader || r.author_id === DEMO_USER_ID)
       .sort(newestFirst)
       .map((r) => ({ ...r, author_id: r.visibility === 'anonymous' && r.author_id !== DEMO_USER_ID ? null : r.author_id, prayed: db.prayedFor.has(r.id) }));
   },
-  addRequest: (communityId: string, body: string, visibility: RequestVisibility) => {
+  addRequest: (orgId: string, body: string, visibility: RequestVisibility) => {
+    if (!db.orgs.find((o) => o.id === orgId)?.prayer_requests_enabled) throw new Error('Prayer requests are turned off here.');
     const row: PrayerRequest = {
       id: uid('request'),
-      community_id: communityId,
+      org_id: orgId,
       author_id: DEMO_USER_ID,
       author_name: visibility === 'anonymous' ? null : db.profile.display_name,
       body: body.trim(),
@@ -285,13 +378,15 @@ export const demo = {
   },
 
   // Events
-  events: (communityId: string) =>
+  events: (orgId: string) =>
     db.events
-      .filter((e) => e.community_id === communityId)
+      .filter((e) => e.org_id === orgId)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
       .map(copy),
-  addEvent: (row: Omit<CommunityEvent, 'id' | 'created_at' | 'created_by'>) => {
-    const e: CommunityEvent = { ...row, id: uid('event'), created_by: DEMO_USER_ID, created_at: new Date().toISOString() };
+  addEvent: (row: Omit<OrgEvent, 'id' | 'created_at' | 'created_by'>) => {
+    const role = myRole(row.org_id);
+    if (role !== 'admin' && role !== 'teacher') throw new Error('Only admins and teachers can add events.');
+    const e: OrgEvent = { ...row, id: uid('event'), created_by: DEMO_USER_ID, created_at: new Date().toISOString() };
     db.events.push(e);
     return copy(e);
   },
@@ -300,15 +395,16 @@ export const demo = {
   },
 
   // Announcements
-  announcements: (communityId: string) =>
+  announcements: (orgId: string) =>
     db.announcements
-      .filter((a) => a.community_id === communityId)
+      .filter((a) => a.org_id === orgId)
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || newestFirst(a, b))
       .map(copy),
-  addAnnouncement: (communityId: string, title: string, body: string) => {
+  addAnnouncement: (orgId: string, title: string, body: string) => {
+    if (myRole(orgId) !== 'admin') throw new Error('Only an admin can post notices.');
     const a: Announcement = {
       id: uid('notice'),
-      community_id: communityId,
+      org_id: orgId,
       title: title.trim(),
       body: body.trim(),
       pinned: false,

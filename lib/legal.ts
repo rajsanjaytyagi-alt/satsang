@@ -53,7 +53,7 @@ function privacy(): LegalDoc {
       {
         heading: 'Information about your faith',
         body: [
-          'Under Australian privacy law, information about a person’s religious beliefs or affiliations is “sensitive information”. Using this app can reveal your faith: for example, that you belong to a satsang group or mandir, the prayer requests you post, and what you write in your journal.',
+          'Under Australian privacy law, information about a person’s religious beliefs or affiliations is “sensitive information”. Using this app can reveal your faith: for example, that you belong to a temple, gurdwara or other faith community, the prayer requests you post, and what you write in your journal.',
           'We only collect it with your express consent, which you give when you make an account and can withdraw at any time by deleting your account. We use it only to run the app for you. We never use it for advertising, profiling or analytics, and we never sell it or share it with anyone else.',
         ],
       },
@@ -64,9 +64,9 @@ function privacy(): LegalDoc {
           'When you use the app:',
           [
             'your journal entries, and which daily verse an entry reflects on',
-            'the communities you join or start, and your role in each',
+            'the communities you join, the groups you choose within them, and your role in each',
             'prayer requests you post, who you chose to share them with, and which requests you’ve said you’re praying for',
-            'announcements and events you post, if you’re a leader',
+            'announcements and events you post, if you’re an admin or teacher',
           ],
           'When you report a problem: your message, the area of the app, your device type, operating system version and app version.',
           'If you allow community notifications: a push token for your device (an address for sending it notifications) and which kinds you want. The daily reminder is set on your device and nothing about it is sent to us.',
@@ -89,9 +89,9 @@ function privacy(): LegalDoc {
         heading: 'Who can see what',
         body: [
           [
-            'Your journal: only you. Not community admins, not leaders, and not us in the normal running of the app',
+            'Your journal: only you. Not community admins, not teachers, and not us in the normal running of the app',
             'Your communities: only other members of the same community can see that you belong to it',
-            'Prayer requests: you choose for each one. “Leaders only” is seen by that community’s admins and leaders; “Whole group” by its members; “Anonymous” by its members without your name. We can technically see who posted an anonymous request, but other members can’t',
+            'Prayer requests: you choose for each one. “Leaders only” is seen by that community’s admins and teachers; “Everyone” by its members; “Anonymous” by its members without your name. We can technically see who posted an anonymous request, but other members can’t',
             'Announcements and events: members of that community',
           ],
         ],
@@ -191,7 +191,7 @@ function terms(): LegalDoc {
             'Don’t share other people’s private information, including in prayer requests, without their permission',
             'Don’t advertise, fundraise or spam',
           ],
-          'Community admins and leaders can remove posts in their community. We may remove content or suspend accounts that break these rules, telling you why where we can.',
+          'Community admins and teachers can remove posts in their community. We may remove content or suspend accounts that break these rules, telling you why where we can.',
         ],
       },
       {

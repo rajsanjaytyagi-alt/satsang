@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { useTranslation } from '@/lib/i18n';
 
 import { WebFocusRing } from '@/components/WebFocusRing';
 import { AppThemeProvider, createStyles, useTheme } from '@/lib/theme';
@@ -24,6 +25,7 @@ function RootStack() {
   // Keep the splash screen up until we know where to send the user, so a
   // signed-in user never sees a flash of the sign-in screen on launch. After
   // that first decision, later auth changes navigate without unmounting.
+  const { t } = useTranslation();
   const [booted, setBooted] = useState(false);
   if (!booted && fontsReady && !loading && !(isSignedIn && profileLoading)) setBooted(true);
 
@@ -45,8 +47,10 @@ function RootStack() {
       <Stack.Protected guard={inApp}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="journal/[id]" options={{ title: 'Journal entry' }} />
-        <Stack.Screen name="community/join" options={{ title: 'Join or start a community' }} />
-        <Stack.Screen name="community/members" options={{ title: 'Members' }} />
+        <Stack.Screen name="org/join" options={{ title: t('join.screenTitle') }} />
+        <Stack.Screen name="org/members" options={{ title: t('members.screenTitle') }} />
+        <Stack.Screen name="org/groups" options={{ title: t('groups.screenTitle') }} />
+        <Stack.Screen name="org/settings" options={{ title: t('orgSettings.screenTitle') }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
         <Stack.Screen name="settings/profile" options={{ title: 'Profile' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />

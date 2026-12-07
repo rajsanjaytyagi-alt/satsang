@@ -17,9 +17,9 @@ import { formatMinutes } from '@/lib/reminderTime';
 import { createStyles, useTheme } from '@/lib/theme';
 import { useScreenData } from '@/lib/useScreenData';
 import { formatDay, formatTime, greeting } from '@/lib/when';
-import type { Announcement, CommunityEvent } from '@/types/database';
+import type { Announcement, OrgEvent } from '@/types/database';
 
-type Glance = { event: CommunityEvent | null; notice: Announcement | null };
+type Glance = { event: OrgEvent | null; notice: Announcement | null };
 
 export default function TodayScreen() {
   const styles = useStyles();
@@ -31,16 +31,16 @@ export default function TodayScreen() {
   const verse = verseForDate(now);
   const firstName = (profile?.display_name ?? '').trim().split(/\s+/)[0];
 
-  const communityId = current?.community.id ?? null;
+  const orgId = current?.org.id ?? null;
   const { data: glance, refreshing, refresh } = useScreenData<Glance>(
-    communityId
+    orgId
       ? async () => {
-          const [events, notices] = await Promise.all([fetchEvents(communityId, new Date().toISOString()), fetchAnnouncements(communityId)]);
+          const [events, notices] = await Promise.all([fetchEvents(orgId, new Date().toISOString()), fetchAnnouncements(orgId)]);
           return { event: events[0] ?? null, notice: notices.find((n) => !n.pinned) ?? notices[0] ?? null };
         }
       : null,
     { event: null, notice: null },
-    { realtime: ['events', 'announcements'], key: communityId ?? '' }
+    { realtime: ['events', 'announcements'], key: orgId ?? '' }
   );
 
   return (
@@ -86,20 +86,20 @@ export default function TodayScreen() {
 
           {current ? (
             <>
-              <SectionHeader title={current.community.name} />
+              <SectionHeader title={current.org.name} />
               <View style={styles.glance}>
                 <GlanceRow
                   icon="calendar"
                   tint={lines.events}
                   title={glance.event ? glance.event.title : 'No upcoming events'}
-                  detail={glance.event ? `${formatDay(glance.event.starts_at, now)}, ${formatTime(glance.event.starts_at)}` : 'Leaders add events on the Events tab'}
+                  detail={glance.event ? `${formatDay(glance.event.starts_at, now)}, ${formatTime(glance.event.starts_at)}` : 'Upcoming events show here'}
                   onPress={() => router.navigate('/events')}
                 />
                 <GlanceRow
                   icon="megaphone"
                   tint={lines.community}
                   title={glance.notice ? glance.notice.title : 'No announcements yet'}
-                  detail={glance.notice ? (glance.notice.author_name ?? 'Announcement') : 'Notices from leaders show here'}
+                  detail={glance.notice ? (glance.notice.author_name ?? 'Announcement') : 'Notices from your community show here'}
                   onPress={() => router.navigate('/community')}
                   last
                 />
@@ -109,10 +109,10 @@ export default function TodayScreen() {
             <Card style={styles.invite}>
               <Text style={styles.rowTitle}>Gather with others</Text>
               <Text style={styles.rowDetail}>
-                Join your satsang group or mandir to see its events and notices, and share prayer requests. Your journal stays
+                Join your temple, gurdwara or community group to see its notices and events. Your journal stays
                 private either way.
               </Text>
-              <Button title="Join or start a community" variant="secondary" icon="people-outline" onPress={() => router.push('/community/join')} />
+              <Button title="Join with a code" variant="secondary" icon="people-outline" onPress={() => router.push('/org/join')} />
             </Card>
           )}
         </View>

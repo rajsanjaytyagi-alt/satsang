@@ -1,6 +1,6 @@
-import { demo, DEMO_USER_ID, resetDemo } from '@/lib/demo/store';
+import { demo, DEMO_GURDWARA_ID, DEMO_TEMPLE_ID, DEMO_USER_ID, resetDemo } from '@/lib/demo/store';
 
-const CID = 'demo-community';
+const CID = DEMO_TEMPLE_ID;
 
 beforeEach(resetDemo);
 
@@ -38,8 +38,48 @@ describe('demo store mirrors the database rules', () => {
   });
 
   it('renaming updates the profile and memberships', () => {
-    demo.renameSelf('Priya S');
-    expect(demo.profile().display_name).toBe('Priya S');
-    expect(demo.memberships()[0].member.display_name).toBe('Priya S');
+    demo.renameSelf('Simran A');
+    expect(demo.profile().display_name).toBe('Simran A');
+    expect(demo.memberships()[0].member.display_name).toBe('Simran A');
+  });
+
+  it('has a demo temple and a demo gurdwara, each labelled demo', () => {
+    const orgs = demo.memberships().map((m) => m.org);
+    expect(orgs.map((o) => o.tradition).sort()).toEqual(['hindu', 'sikh']);
+    for (const o of orgs) expect(o.name).toMatch(/\(demo\)/);
+  });
+
+  it('keeps each org’s data separate', () => {
+    const templeTitles = demo.events(DEMO_TEMPLE_ID).map((e) => e.org_id);
+    expect(new Set(templeTitles)).toEqual(new Set([DEMO_TEMPLE_ID]));
+    expect(demo.announcements(DEMO_GURDWARA_ID).every((a) => a.org_id === DEMO_GURDWARA_ID)).toBe(true);
+    expect(demo.requests(DEMO_GURDWARA_ID)).toHaveLength(0);
+  });
+
+  it('refuses prayer requests where the org has them turned off', () => {
+    expect(() => demo.addRequest(DEMO_GURDWARA_ID, 'Hello', 'group')).toThrow();
+    demo.updateOrg(DEMO_GURDWARA_ID, { prayer_requests_enabled: true });
+    expect(() => demo.addRequest(DEMO_GURDWARA_ID, 'Hello', 'group')).not.toThrow();
+  });
+
+  it('lets members join open groups but not admin-assigned ones', () => {
+    const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
+    demo.setMemberRole(me.id, 'member');
+    const youth = demo.segments(DEMO_TEMPLE_ID).find((s) => s.name === 'Youth')!;
+    const committee = demo.segments(DEMO_TEMPLE_ID).find((s) => s.kind === 'assigned')!;
+    demo.joinSegment(youth.id, me.id);
+    expect(demo.segmentIdsFor(me.id)).toContain(youth.id);
+    demo.leaveSegment(committee.id, me.id);
+    expect(() => demo.joinSegment(committee.id, me.id)).toThrow();
+  });
+
+  it('only admins post notices; teachers can still add events', () => {
+    const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
+    demo.setMemberRole(me.id, 'teacher');
+    expect(() => demo.addAnnouncement(DEMO_TEMPLE_ID, 'Hi', 'There')).toThrow();
+    const start = new Date().toISOString();
+    expect(() =>
+      demo.addEvent({ org_id: DEMO_TEMPLE_ID, title: 'Class', details: null, location: null, starts_at: start, ends_at: null })
+    ).not.toThrow();
   });
 });

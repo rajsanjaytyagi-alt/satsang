@@ -8,7 +8,7 @@ import { isDemoMode } from '@/lib/demo/mode';
 import { supabase } from '@/lib/supabase';
 import type { PushToken } from '@/types/database';
 
-// Push notifications from a community: new announcements, events and prayer
+// Push notifications from a org: new announcements, events and prayer
 // requests. The database decides who gets what; this file registers the
 // device and handles taps. Daily reading reminders are local and live in
 // lib/reminders.ts instead.

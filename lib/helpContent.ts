@@ -45,13 +45,13 @@ function gettingStarted(): LegalDoc {
       {
         heading: '4. Join your community',
         body: [
-          'Ask an admin of your satsang group or mandir for its join code, then tap Join or start a community on the Community tab. Or start your own and share the code.',
+          'Ask your temple, gurdwara or community group for its join code (it’s often on a poster at the entrance), then tap Join with a code on the Community tab.',
         ],
       },
       {
         heading: '5. Share and support prayer requests',
         body: [
-          'On Community → Prayer requests, share what’s on your heart. For each request choose Leaders only, Whole group or Anonymous. Tap “I’m praying” on others’ requests to let them know.',
+          'If your community has prayer requests turned on, open Community → Prayer requests and share what’s on your heart. For each request choose Leaders only, Everyone or Anonymous. Tap “I’m praying” on others’ requests to let them know.',
         ],
       },
     ],
@@ -65,12 +65,12 @@ function faq(): LegalDoc {
     sections: [
       {
         heading: 'Who can read my journal?',
-        body: ['Only you. Community admins and leaders can’t, and other members can’t. It’s protected in the database itself, not just hidden in the app.'],
+        body: ['Only you. Community admins and teachers can’t, and other members can’t. It’s protected in the database itself, not just hidden in the app.'],
       },
       {
         heading: 'Who sees my prayer requests?',
         body: [
-          'You choose each time. Leaders only: the community’s admins and leaders, with your name. Whole group: every member, with your name. Anonymous: every member, without your name.',
+          'You choose each time. Leaders only: the community’s admins and teachers, with your name. Everyone: every member, with your name. Anonymous: every member, without your name.',
         ],
       },
       {
@@ -85,9 +85,9 @@ function faq(): LegalDoc {
         heading: 'What do the roles mean?',
         body: [
           [
-            'Admin: everything leaders can do, plus share the join code and change roles',
-            'Leader: post announcements and events, see leaders-only prayer requests, and remove posts',
-            'Member: read notices and events, and share prayer requests',
+            'Admin: runs the community: posts notices, shares the join code, manages members, groups and settings',
+            'Teacher: adds events, sees leaders-only prayer requests, and can remove requests',
+            'Member: reads notices and events, joins groups, and shares prayer requests where they’re turned on',
           ],
         ],
       },
@@ -115,7 +115,7 @@ function about(): LegalDoc {
       {
         heading: 'What it’s for',
         body: [
-          'A verse to start the day, a private place to reflect, and a way for your satsang group or mandir to share notices, events and prayer requests without a busy group chat.',
+          'A verse to start the day, a private place to reflect, and a way for your temple, gurdwara or community group to share notices and events without a busy group chat.',
         ],
       },
       {

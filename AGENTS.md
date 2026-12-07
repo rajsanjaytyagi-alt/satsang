@@ -46,4 +46,6 @@ Docs: https://docs.expo.dev/eas/index.md
 - Theme via `createStyles()` / `useTheme()` (`lib/theme.tsx`); never import a palette at module scope.
 - All database access in `lib/data/*`, each function with an `isDemoMode()` branch backed by `lib/demo/store.ts`.
 - Every table has RLS; add PGlite tests in `supabase/tests/schema.test.mjs` (`npm run test:db`).
+- App text goes through `t()` from `lib/i18n` with keys in `lib/i18n/en.ts`; no new hard-coded strings in screens.
+- Org data is scoped by `org_id`; every new org table needs RLS plus an isolation test.
 - Religious information is sensitive: collect the minimum, never for ads/analytics, journal private to its writer.

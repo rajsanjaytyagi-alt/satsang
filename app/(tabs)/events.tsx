@@ -11,7 +11,7 @@ import { fetchEvents } from '@/lib/data/events';
 import { createStyles, useTheme } from '@/lib/theme';
 import { useScreenData } from '@/lib/useScreenData';
 import { formatDay, formatTime, groupByDay } from '@/lib/when';
-import type { CommunityEvent } from '@/types/database';
+import type { OrgEvent } from '@/types/database';
 
 export default function EventsScreen() {
   const styles = useStyles();
@@ -23,11 +23,11 @@ export default function EventsScreen() {
     d.setHours(0, 0, 0, 0);
     return d.toISOString();
   });
-  const communityId = current?.community.id ?? null;
-  const { data: events, loading, refreshing, refresh } = useScreenData<CommunityEvent[]>(
-    communityId ? () => fetchEvents(communityId, from) : null,
+  const orgId = current?.org.id ?? null;
+  const { data: events, loading, refreshing, refresh } = useScreenData<OrgEvent[]>(
+    orgId ? () => fetchEvents(orgId, from) : null,
     [],
-    { realtime: ['events'], key: communityId ?? '' }
+    { realtime: ['events'], key: orgId ?? '' }
   );
   const sections = groupByDay(events, (e) => e.starts_at).map((g) => ({ title: formatDay(g.items[0].starts_at), data: g.items }));
 
@@ -38,9 +38,9 @@ export default function EventsScreen() {
         <EmptyState
           icon="calendar-outline"
           title="Your community’s calendar"
-          message="Join a community to see its satsangs, study circles and festivals here."
-          actionLabel="Join or start a community"
-          onAction={() => router.push('/community/join')}
+          message="Join your community to see its events here."
+          actionLabel="Join with a code"
+          onAction={() => router.push('/org/join')}
         />
       </Screen>
     );
@@ -54,7 +54,7 @@ export default function EventsScreen() {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        ListHeaderComponent={<ScreenHeader line="events" title="Events" subtitle={current.community.name} />}
+        ListHeaderComponent={<ScreenHeader line="events" title="Events" subtitle={current.org.name} />}
         renderSectionHeader={({ section }) => (
           <View style={styles.pad}>
             <SectionHeader title={section.title} />
@@ -84,7 +84,7 @@ export default function EventsScreen() {
           loading ? (
             <ActivityIndicator style={{ marginTop: spacing.xxxl }} color={colors.primary} />
           ) : (
-            <EmptyState icon="calendar-outline" title="Nothing coming up" message="Events your leaders add will show here." />
+            <EmptyState icon="calendar-outline" title="Nothing coming up" message="Events your community adds will show here." />
           )
         }
       />

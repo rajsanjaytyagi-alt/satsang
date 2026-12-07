@@ -67,7 +67,7 @@ export default function ProfileScreen() {
         title="Your communities"
         footer={memberships.length ? 'Only people in a community can see that you belong to it. An admin can change your role.' : 'You haven’t joined a community. Your journal and daily verse work without one.'}>
         {memberships.map((m, i) => (
-          <Detail key={m.community.id} label={m.community.name} value={ROLE_LABEL[m.member.role]} last={i === memberships.length - 1} />
+          <Detail key={m.org.id} label={m.org.name} value={ROLE_LABEL[m.member.role]} last={i === memberships.length - 1} />
         ))}
       </SettingsGroup>
     </ScrollView>

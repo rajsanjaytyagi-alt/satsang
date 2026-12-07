@@ -26,8 +26,8 @@ import type { Announcement, RequestVisibility } from '@/types/database';
 type View_ = 'notices' | 'requests';
 
 const VISIBILITY: Record<RequestVisibility, { label: string; detail: string }> = {
-  leaders: { label: 'Leaders only', detail: 'Only admins and leaders see it, with your name.' },
-  group: { label: 'Whole group', detail: 'Everyone in the community sees it, with your name.' },
+  leaders: { label: 'Leaders only', detail: 'Only admins and teachers see it, with your name.' },
+  group: { label: 'Everyone', detail: 'Everyone in the community sees it, with your name.' },
   anonymous: { label: 'Anonymous', detail: 'Everyone sees it, but not who posted it.' },
 };
 
@@ -35,19 +35,22 @@ export default function CommunityScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { current, memberships, session, isDemo } = useAuth();
-  const [view, setView] = useState<View_>('notices');
+  const [chosenView, setChosenView] = useState<View_>('notices');
   const [composing, setComposing] = useState<View_ | null>(null);
   const canPost = usePermission('postAnnouncements');
   const canModerate = usePermission('moderateRequests');
-  const communityId = current?.community.id ?? null;
+  const orgId = current?.org.id ?? null;
+  // Prayer requests are optional per org (off by default).
+  const requestsOn = !!current?.org.prayer_requests_enabled;
+  const view: View_ = requestsOn ? chosenView : 'notices';
   const userId = isDemo ? 'demo-user' : (session?.user.id ?? '');
 
-  const notices = useScreenData<Announcement[]>(communityId ? () => fetchAnnouncements(communityId) : null, [], {
+  const notices = useScreenData<Announcement[]>(orgId ? () => fetchAnnouncements(orgId) : null, [], {
     realtime: ['announcements'],
-    key: communityId ?? '',
+    key: orgId ?? '',
   });
-  const requests = useScreenData<RequestWithPrayed[]>(communityId ? () => fetchRequests(communityId) : null, [], {
-    key: communityId ?? '',
+  const requests = useScreenData<RequestWithPrayed[]>(orgId && requestsOn ? () => fetchRequests(orgId) : null, [], {
+    key: `${orgId ?? ''}:${requestsOn}`,
   });
 
   if (!current) {
@@ -57,9 +60,9 @@ export default function CommunityScreen() {
         <EmptyState
           icon="people-outline"
           title="Join your community"
-          message="See announcements from your satsang group or mandir, and share prayer requests. Ask an admin for the join code, or start a community of your own."
-          actionLabel="Join or start a community"
-          onAction={() => router.push('/community/join')}
+          message="See notices from your temple, gurdwara or community group. Ask for its join code; it’s often on a poster at the entrance."
+          actionLabel="Join with a code"
+          onAction={() => router.push('/org/join')}
         />
       </Screen>
     );
@@ -115,23 +118,29 @@ export default function CommunityScreen() {
         refreshControl={<RefreshControl refreshing={active.refreshing} onRefresh={active.refresh} />}>
         <ScreenHeader
           line="community"
-          title={current.community.name}
+          title={current.org.name}
           subtitle={memberships.length > 1 ? `${memberships.length} communities` : undefined}
         />
         <View style={styles.body}>
           <View style={styles.toolbar}>
             <View style={{ flex: 1 }}>
-              <SegmentedControl<View_>
-                options={[
-                  { value: 'notices', label: 'Notices' },
-                  { value: 'requests', label: 'Prayer requests' },
-                ]}
-                value={view}
-                onChange={setView}
-              />
+              {requestsOn ? (
+                <SegmentedControl<View_>
+                  options={[
+                    { value: 'notices', label: 'Notices' },
+                    { value: 'requests', label: 'Prayer requests' },
+                  ]}
+                  value={view}
+                  onChange={setChosenView}
+                />
+              ) : (
+                <Text style={styles.viewTitle} accessibilityRole="header">
+                  Notices
+                </Text>
+              )}
             </View>
             <Pressable
-              onPress={() => router.push('/community/members')}
+              onPress={() => router.push('/org/members')}
               accessibilityRole="button"
               accessibilityLabel="Members"
               hitSlop={6}
@@ -147,14 +156,14 @@ export default function CommunityScreen() {
             <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.primary} />
           ) : view === 'notices' ? (
             notices.data.length === 0 ? (
-              <EmptyState icon="megaphone-outline" title="No announcements yet" message="Leaders post notices here for everyone in the community." />
+              <EmptyState icon="megaphone-outline" title="No announcements yet" message="Admins post notices here for everyone in the community." />
             ) : (
               notices.data.map((n) => (
                 <View key={n.id} style={styles.card}>
                   <View style={styles.cardTop}>
                     {n.pinned && <Pill label="Pinned" tone="primary" />}
                     <Text style={styles.meta}>
-                      {n.author_name ?? 'Leader'} · {timeAgo(n.created_at)}
+                      {n.author_name ?? 'Admin'} · {timeAgo(n.created_at)}
                     </Text>
                     {canPost && <IconButton icon="ellipsis-horizontal" size={18} accessibilityLabel="Remove announcement" onPress={() => noticeActions(n)} />}
                   </View>
@@ -213,7 +222,7 @@ export default function CommunityScreen() {
         visible={composing === 'requests'}
         onClose={() => setComposing(null)}
         onSend={async (body, visibility) => {
-          await addRequest(current.community.id, body, visibility);
+          await addRequest(current.org.id, body, visibility);
           successFeedback();
           setComposing(null);
           requests.reload();
@@ -223,7 +232,7 @@ export default function CommunityScreen() {
         visible={composing === 'notices'}
         onClose={() => setComposing(null)}
         onSend={async (title, body) => {
-          await addAnnouncement(current.community.id, title, body);
+          await addAnnouncement(current.org.id, title, body);
           successFeedback();
           setComposing(null);
           notices.reload();
@@ -335,6 +344,7 @@ const useStyles = createStyles(({ colors, type, shadow }) =>
     content: { paddingBottom: spacing.xxxl },
     body: { paddingHorizontal: spacing.lg, gap: spacing.md, maxWidth: 680, width: '100%', alignSelf: 'center' },
     toolbar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    viewTitle: type.subheading,
     members: {
       width: 44,
       height: 44,

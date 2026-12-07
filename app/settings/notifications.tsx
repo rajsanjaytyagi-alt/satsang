@@ -13,7 +13,7 @@ import { createStyles } from '@/lib/theme';
 import { useScreenData } from '@/lib/useScreenData';
 
 const KINDS: { kind: PushKind; title: string; detail: string; icon: 'megaphone-outline' | 'calendar-outline' | 'heart-outline' }[] = [
-  { kind: 'notify_announcements', title: 'Announcements', detail: 'When a leader posts a notice', icon: 'megaphone-outline' },
+  { kind: 'notify_announcements', title: 'Announcements', detail: 'When an admin posts a notice', icon: 'megaphone-outline' },
   { kind: 'notify_events', title: 'Events', detail: 'New events in your community', icon: 'calendar-outline' },
   { kind: 'notify_requests', title: 'Prayer requests', detail: 'New requests you can see', icon: 'heart-outline' },
 ];
@@ -61,7 +61,7 @@ export default function NotificationsScreen() {
         : 'Set on this device only. Nothing is sent to us.';
 
   const pushFooter = isDemo
-    ? 'Community notifications work once you sign in and join a real community.'
+    ? 'Org notifications work once you sign in and join a real community.'
     : memberships.length === 0
       ? 'Join a community to get its announcements, events and requests.'
       : status === 'denied'

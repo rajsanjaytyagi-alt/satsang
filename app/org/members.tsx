@@ -7,34 +7,33 @@ import { Pill } from '@/components/ui/Pill';
 import { Sheet } from '@/components/ui/Sheet';
 import { fonts, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/AuthContext';
-import { fetchMembers, leaveCommunity, setMemberRole } from '@/lib/data/communities';
+import { fetchMembers, leaveOrg, setMemberRole } from '@/lib/data/orgs';
 import { confirm, showError } from '@/lib/dialog';
 import { initials } from '@/lib/format';
-import { ROLE_LABEL, usePermission } from '@/lib/permissions';
+import { usePermission } from '@/lib/permissions';
+import { useTranslation } from '@/lib/i18n';
 import { createStyles } from '@/lib/theme';
 import { useScreenData } from '@/lib/useScreenData';
-import type { CommunityMember, CommunityRole } from '@/types/database';
+import type { Member, OrgRole } from '@/types/database';
 
-const ROLES: { role: CommunityRole; detail: string }[] = [
-  { role: 'admin', detail: 'Everything leaders can do, plus manage members' },
-  { role: 'leader', detail: 'Post announcements and events, see leaders-only requests' },
-  { role: 'member', detail: 'Read notices and events, share prayer requests' },
-];
+const ROLES: OrgRole[] = ['admin', 'teacher', 'member'];
 
 export default function MembersScreen() {
   const styles = useStyles();
-  const { current, memberships, setCurrentCommunity, refreshProfile, isDemo, setDemoRole } = useAuth();
+  const { t } = useTranslation();
+  const { current, memberships, setCurrentOrg, refreshProfile, isDemo, setDemoRole } = useAuth();
   const canManage = usePermission('manageMembers');
-  const communityId = current?.community.id ?? null;
-  const { data: members, setData } = useScreenData<CommunityMember[]>(communityId ? () => fetchMembers(communityId) : null, [], {
-    realtime: ['community_members'],
-    key: communityId ?? '',
+  const canManageOrg = usePermission('manageOrg');
+  const orgId = current?.org.id ?? null;
+  const { data: members, setData } = useScreenData<Member[]>(orgId ? () => fetchMembers(orgId) : null, [], {
+    realtime: ['memberships'],
+    key: orgId ?? '',
   });
-  const [editing, setEditing] = useState<CommunityMember | null>(null);
+  const [editing, setEditing] = useState<Member | null>(null);
 
   if (!current) return null;
 
-  async function changeRole(member: CommunityMember, role: CommunityRole) {
+  async function changeRole(member: Member, role: OrgRole) {
     setEditing(null);
     setData((list) => list.map((m) => (m.id === member.id ? { ...m, role } : m)));
     try {
@@ -45,69 +44,76 @@ export default function MembersScreen() {
       }
     } catch (e) {
       setData((list) => list.map((m) => (m.id === member.id ? member : m)));
-      showError(e, 'Couldn’t change the role');
+      showError(e, t('members.roleFailed'));
     }
   }
 
   async function leave() {
     const ok = await confirm({
-      title: `Leave ${current!.community.name}?`,
-      message: 'Your prayer requests in this community are removed. Your journal isn’t affected.',
-      confirmLabel: 'Leave',
+      title: t('members.leaveTitle', { name: current!.org.name }),
+      message: t('members.leaveMessage'),
+      confirmLabel: t('members.leaveConfirm'),
       destructive: true,
     });
     if (!ok) return;
     try {
-      await leaveCommunity(current!.community.id);
+      await leaveOrg(current!.org.id);
       await refreshProfile({ background: true });
       router.back();
     } catch (e) {
-      showError(e, 'Couldn’t leave the community');
+      showError(e, t('members.leaveFailed'));
     }
   }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       {canManage && (
-        <View style={styles.code} accessible accessibilityLabel={`Join code ${current.community.join_code.split('').join(' ')}`}>
-          <Text style={styles.codeLabel}>Join code</Text>
+        <View style={styles.code} accessible accessibilityLabel={`${t('members.joinCode')} ${current.org.join_code.split('').join(' ')}`}>
+          <Text style={styles.codeLabel}>{t('members.joinCode')}</Text>
           <Text style={styles.codeValue} selectable>
-            {current.community.join_code}
+            {current.org.join_code}
           </Text>
-          <Text style={styles.codeHint}>Share it with people you’d like to join. Anyone with the code can join.</Text>
+          <Text style={styles.codeHint}>{t('members.joinCodeHint')}</Text>
         </View>
       )}
 
-      <SettingsGroup title={`${members.length} members`} footer={canManage ? 'Tap someone to change their role.' : undefined}>
+      <SettingsGroup>
+        <SettingsRow icon="pricetags-outline" title={t('members.groups')} detail={t('members.groupsDetail')} href="/org/groups" last={!canManageOrg} />
+        {canManageOrg && (
+          <SettingsRow icon="options-outline" title={t('members.settings')} detail={t('members.settingsDetail')} href="/org/settings" last />
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={t('members.count', { count: members.length })} footer={canManage ? t('members.tapToChange') : undefined}>
         {members.map((m, i) => (
           <Pressable
             key={m.id}
             disabled={!canManage}
             onPress={() => setEditing(m)}
             accessibilityRole={canManage ? 'button' : 'text'}
-            accessibilityLabel={`${m.display_name}, ${ROLE_LABEL[m.role]}`}
+            accessibilityLabel={`${m.display_name}, ${t(`roles.${m.role}`)}`}
             style={({ pressed }) => [styles.member, i < members.length - 1 && styles.rule, pressed && { opacity: 0.7 }]}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials(m.display_name)}</Text>
             </View>
             <Text style={styles.name} numberOfLines={1}>
               {m.display_name}
-              {m.user_id === current.member.user_id ? ' (you)' : ''}
+              {m.user_id === current.member.user_id ? t('members.you') : ''}
             </Text>
-            {m.role !== 'member' && <Pill label={ROLE_LABEL[m.role]} tone={m.role === 'admin' ? 'primary' : 'info'} />}
+            {m.role !== 'member' && <Pill label={t(`roles.${m.role}`)} tone={m.role === 'admin' ? 'primary' : 'info'} />}
           </Pressable>
         ))}
       </SettingsGroup>
 
       {memberships.length > 1 && (
-        <SettingsGroup title="Switch community">
+        <SettingsGroup title={t('members.switchHeading')}>
           {memberships.map((m, i) => (
             <SettingsRow
-              key={m.community.id}
-              icon={m.community.id === current.community.id ? 'checkmark-circle' : 'ellipse-outline'}
-              title={m.community.name}
-              value={ROLE_LABEL[m.member.role]}
-              onPress={() => setCurrentCommunity(m.community.id)}
+              key={m.org.id}
+              icon={m.org.id === current.org.id ? 'checkmark-circle' : 'ellipse-outline'}
+              title={m.org.name}
+              value={t(`roles.${m.member.role}`)}
+              onPress={() => setCurrentOrg(m.org.id)}
               last={i === memberships.length - 1}
             />
           ))}
@@ -115,23 +121,23 @@ export default function MembersScreen() {
       )}
 
       <SettingsGroup>
-        <SettingsRow icon="add-circle-outline" title="Join or start another community" href="/community/join" />
-        {!isDemo && <SettingsRow icon="exit-outline" title="Leave this community" danger onPress={leave} last />}
+        <SettingsRow icon="add-circle-outline" title={t('members.joinAnother')} href="/org/join" last={isDemo} />
+        {!isDemo && <SettingsRow icon="exit-outline" title={t('members.leave')} danger onPress={leave} last />}
       </SettingsGroup>
 
-      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={editing ? editing.display_name : ''} subtitle="Choose a role">
-        {ROLES.map(({ role, detail }) => (
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={editing ? editing.display_name : ''} subtitle={t('members.chooseRole')}>
+        {ROLES.map((role) => (
           <Pressable
             key={role}
             accessibilityRole="radio"
             aria-checked={editing?.role === role}
             onPress={() => editing && changeRole(editing, role)}
             style={[styles.choice, editing?.role === role && styles.choiceActive]}>
-            <Text style={styles.choiceTitle}>{ROLE_LABEL[role]}</Text>
-            <Text style={styles.choiceDetail}>{detail}</Text>
+            <Text style={styles.choiceTitle}>{t(`roles.${role}`)}</Text>
+            <Text style={styles.choiceDetail}>{t(`roles.${role}Detail`)}</Text>
           </Pressable>
         ))}
-        <Button title="Cancel" variant="ghost" onPress={() => setEditing(null)} />
+        <Button title={t('common.cancel')} variant="ghost" onPress={() => setEditing(null)} />
       </Sheet>
     </ScrollView>
   );

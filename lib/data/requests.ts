@@ -7,17 +7,17 @@ export type RequestWithPrayed = PrayerRequest & { prayed: boolean };
 
 /** Requests the caller may see. The database hides leaders-only requests
  * from members, and the author of anonymous ones from everyone else. */
-export async function fetchRequests(communityId: string): Promise<RequestWithPrayed[]> {
-  if (isDemoMode()) return demo.requests(communityId);
-  const { data, error } = await supabase.rpc('list_prayer_requests', { target_community_id: communityId });
+export async function fetchRequests(orgId: string): Promise<RequestWithPrayed[]> {
+  if (isDemoMode()) return demo.requests(orgId);
+  const { data, error } = await supabase.rpc('list_prayer_requests', { target_org_id: orgId });
   if (error) throw error;
   return data;
 }
 
-export async function addRequest(communityId: string, body: string, visibility: RequestVisibility) {
-  if (isDemoMode()) return demo.addRequest(communityId, body, visibility);
+export async function addRequest(orgId: string, body: string, visibility: RequestVisibility) {
+  if (isDemoMode()) return demo.addRequest(orgId, body, visibility);
   // No `.select()`: author_id isn't readable directly; reload the feed instead.
-  const { error } = await supabase.from('prayer_requests').insert({ community_id: communityId, body: body.trim(), visibility });
+  const { error } = await supabase.from('prayer_requests').insert({ org_id: orgId, body: body.trim(), visibility });
   if (error) throw error;
 }
 

@@ -8,7 +8,19 @@
 // conditional-type check, which silently makes Insert/Update resolve to
 // `never`.
 
-export type CommunityRole = 'admin' | 'leader' | 'member';
+/** admin runs the org; teacher leads classes and events; member is everyone else. */
+export type OrgRole = 'admin' | 'teacher' | 'member';
+
+export type OrgKind = 'temple' | 'gurdwara' | 'mosque' | 'church' | 'centre' | 'community';
+export type OrgStatus = 'pilot' | 'active' | 'suspended';
+export type SegmentKind = 'open' | 'assigned';
+
+/** A faith or tradition (Hindu, Sikh…). Data, not code. */
+export type Tradition = {
+  slug: string;
+  name: string;
+  sort_order: number;
+};
 
 /** Who can see a prayer request. The poster chooses; the default is leaders. */
 export type RequestVisibility = 'group' | 'leaders' | 'anonymous';
@@ -17,27 +29,64 @@ export type RequestVisibility = 'group' | 'leaders' | 'anonymous';
 export type Profile = {
   id: string;
   display_name: string;
+  /** App language, e.g. "en". */
+  locale: string;
   created_at: string;
 };
 
-export type Community = {
+/** A temple, gurdwara, mosque, church or community group. */
+export type Org = {
   id: string;
   name: string;
-  /** Free text for now ("Hindu"); groups for other traditions come later. */
+  /** A traditions.slug, e.g. "hindu". */
   tradition: string;
-  /** Short code members type to ask to join. */
+  kind: OrgKind;
+  suburb: string | null;
+  /** Permanent short code members type (or scan) to join. */
   join_code: string;
+  /** Prayer requests are optional per org, off by default. */
+  prayer_requests_enabled: boolean;
+  status: OrgStatus;
   created_by: string | null;
   created_at: string;
 };
 
-export type CommunityMember = {
+export type Member = {
   id: string;
-  community_id: string;
+  org_id: string;
   user_id: string;
-  /** Name shown inside this community (copied from the profile). */
+  /** Name shown inside this org (copied from the profile). */
   display_name: string;
-  role: CommunityRole;
+  role: OrgRole;
+  created_at: string;
+};
+
+/** A group within an org that broadcasts can target (Youth, Seniors…). */
+export type Segment = {
+  id: string;
+  org_id: string;
+  name: string;
+  kind: SegmentKind;
+  created_at: string;
+};
+
+export type SegmentMember = {
+  segment_id: string;
+  membership_id: string;
+  created_at: string;
+};
+
+/** An extra, optionally time- or use-limited join code. Admins only. */
+export type Invite = {
+  id: string;
+  org_id: string;
+  code: string;
+  label: string | null;
+  expires_at: string | null;
+  max_uses: number | null;
+  uses: number;
+  revoked_at: string | null;
+  created_by: string | null;
   created_at: string;
 };
 
@@ -54,7 +103,7 @@ export type JournalEntry = {
 
 export type PrayerRequest = {
   id: string;
-  community_id: string;
+  org_id: string;
   /** Null for others' anonymous requests. Not selectable from the table
    * directly; comes from the list_prayer_requests RPC. */
   author_id: string | null;
@@ -68,9 +117,9 @@ export type PrayerRequest = {
   created_at: string;
 };
 
-export type CommunityEvent = {
+export type OrgEvent = {
   id: string;
-  community_id: string;
+  org_id: string;
   title: string;
   details: string | null;
   location: string | null;
@@ -82,7 +131,7 @@ export type CommunityEvent = {
 
 export type Announcement = {
   id: string;
-  community_id: string;
+  org_id: string;
   title: string;
   body: string;
   pinned: boolean;
@@ -129,16 +178,25 @@ type TableDef<Row, OmitOnInsert extends keyof Row, OptionalOnInsert extends keyo
 export type Database = {
   public: {
     Tables: {
-      profiles: TableDef<Profile, 'created_at'>;
-      communities: TableDef<Community, 'id' | 'created_at' | 'created_by' | 'join_code'>;
-      community_members: TableDef<CommunityMember, 'id' | 'created_at'>;
+      traditions: TableDef<Tradition, never>;
+      platform_admins: TableDef<{ user_id: string; created_at: string }, 'created_at'>;
+      profiles: TableDef<Profile, 'created_at', 'locale'>;
+      orgs: TableDef<
+        Org,
+        'id' | 'created_at' | 'created_by' | 'join_code',
+        'kind' | 'suburb' | 'prayer_requests_enabled' | 'status'
+      >;
+      memberships: TableDef<Member, 'id' | 'created_at'>;
+      segments: TableDef<Segment, 'id' | 'created_at', 'kind'>;
+      segment_members: TableDef<SegmentMember, 'created_at'>;
+      invites: TableDef<Invite, 'id' | 'created_at' | 'created_by' | 'uses' | 'code', 'label' | 'expires_at' | 'max_uses' | 'revoked_at'>;
       journal_entries: TableDef<JournalEntry, 'id' | 'created_at' | 'updated_at' | 'user_id', 'verse_ref'>;
       prayer_requests: TableDef<
         PrayerRequest,
         'id' | 'created_at' | 'author_id' | 'author_name' | 'prayer_count',
         'visibility' | 'answered_at'
       >;
-      events: TableDef<CommunityEvent, 'id' | 'created_at' | 'created_by', 'details' | 'location' | 'ends_at'>;
+      events: TableDef<OrgEvent, 'id' | 'created_at' | 'created_by', 'details' | 'location' | 'ends_at'>;
       announcements: TableDef<Announcement, 'id' | 'created_at' | 'created_by' | 'author_name', 'pinned'>;
       push_tokens: TableDef<
         PushToken,
@@ -150,12 +208,19 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
-      create_community: { Args: { community_name: string; community_tradition?: string }; Returns: Community };
-      join_community: { Args: { code: string }; Returns: Community };
-      leave_community: { Args: { target_community_id: string }; Returns: undefined };
-      set_member_role: { Args: { target_member_id: string; new_role: CommunityRole }; Returns: CommunityMember };
+      create_org: {
+        Args: { org_name: string; org_tradition: string; org_kind?: OrgKind; org_suburb?: string | null };
+        Returns: Org;
+      };
+      join_org: { Args: { code: string }; Returns: Org };
+      create_invite: {
+        Args: { target_org_id: string; invite_label?: string | null; valid_days?: number | null; use_limit?: number | null };
+        Returns: Invite;
+      };
+      leave_org: { Args: { target_org_id: string }; Returns: undefined };
+      set_member_role: { Args: { target_member_id: string; new_role: OrgRole }; Returns: Member };
       pray_for_request: { Args: { target_request_id: string }; Returns: number };
-      list_prayer_requests: { Args: { target_community_id: string }; Returns: (PrayerRequest & { prayed: boolean })[] };
+      list_prayer_requests: { Args: { target_org_id: string }; Returns: (PrayerRequest & { prayed: boolean })[] };
       register_push_token: { Args: { device_token: string; device_platform: string }; Returns: PushToken };
       update_my_name: { Args: { new_name: string }; Returns: undefined };
       delete_my_account: { Args: { confirm_names?: string[] | null }; Returns: undefined };

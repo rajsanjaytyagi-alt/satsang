@@ -13,7 +13,7 @@ See `PRODUCT.md` (what and why), `DESIGN.md` (look and feel) and
 ## Try it without a backend
 
 Start the app and tap **Explore the demo** on the sign-in screen. Every
-screen works against an in-memory sample community (`lib/demo/store.ts`),
+screen works against an in-memory sample temple and gurdwara (`lib/demo/store.ts`),
 reset each time you enter the demo.
 
 ## Run the app
@@ -33,7 +33,7 @@ npx expo start --port 8082
 
 | Folder | What's there |
 | --- | --- |
-| `app/` | Screens (Expo Router). `(tabs)/` Today, Journal, Community, Events; `(auth)/` sign-in, sign-up, verify, reset; `settings/`, `legal/`, `journal/`, `community/` |
+| `app/` | Screens (Expo Router). `(tabs)/` Today, Journal, Community, Events; `(auth)/` sign-in, sign-up, verify, reset; `settings/`, `legal/`, `journal/`, `org/` (join, members, groups, organisation settings) |
 | `components/ui/` | Building blocks: Button, Card, Sheet, TextField, Screen header… |
 | `lib/` | Logic. `lib/data/` is all database access, each function with a demo branch |
 | `lib/readings.ts` | Daily verses and attribution |
@@ -87,8 +87,9 @@ deletion).
   sign out
 - Today: greeting, verse of the day with attribution, reminder, community glance
 - Journal: private entries, optionally on a verse
-- Community: announcements (leaders post), prayer requests with visibility
-  choice and "I'm praying", members and roles, join by code, start a community
+- Community: announcements (admins post), optional prayer requests with
+  visibility choice and "I'm praying", members and roles (admin, teacher,
+  member), groups, invite codes, join by code; platform admins set up orgs
 - Events: upcoming events by day
 - Daily reminder (local notification), community push notification plumbing
 - Settings, guides, legal pages, report a problem, delete account, licences

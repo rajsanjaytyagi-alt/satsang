@@ -38,7 +38,7 @@ function tabIcon(line: Line) {
 export default function TabLayout() {
   const { colors } = useTheme();
   const { isDemo, memberships } = useAuth();
-  // In a real community: register this phone for community notifications.
+  // In a real org: register this phone for community notifications.
   usePushNotifications(!isDemo && memberships.length > 0);
   return (
     <Tabs

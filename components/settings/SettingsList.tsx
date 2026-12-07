@@ -33,17 +33,20 @@ interface RowProps {
   onPress?: () => void;
   danger?: boolean;
   external?: boolean;
+  /** Hide the chevron on a row that only shows information. */
+  chevron?: boolean;
   last?: boolean;
 }
 
 /** A tappable settings row: icon, title, optional detail and value. */
-export function SettingsRow({ icon, title, detail, value, href, onPress, danger, external, last }: RowProps) {
+export function SettingsRow({ icon, title, detail, value, href, onPress, danger, external, chevron = true, last }: RowProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (
     <Pressable
       onPress={href ? () => router.push(href) : onPress}
-      accessibilityRole={href || external ? 'link' : 'button'}
+      accessibilityRole={href || external ? 'link' : onPress ? 'button' : 'text'}
+      disabled={!href && !onPress}
       accessibilityLabel={value ? `${title}, ${value}` : title}
       accessibilityHint={detail}
       style={({ pressed }) => [styles.row, !last && styles.rowRule, pressed && styles.rowPressed]}>
@@ -55,7 +58,7 @@ export function SettingsRow({ icon, title, detail, value, href, onPress, danger,
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
       {value ? <Text style={styles.value}>{value}</Text> : null}
-      {!danger && <Ionicons name={external ? 'open-outline' : 'chevron-forward'} size={16} color={colors.textSubtle} />}
+      {!danger && chevron && <Ionicons name={external ? 'open-outline' : 'chevron-forward'} size={16} color={colors.textSubtle} />}
     </Pressable>
   );
 }

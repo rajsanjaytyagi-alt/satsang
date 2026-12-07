@@ -6,9 +6,9 @@ import { isDemoMode } from '@/lib/demo/mode';
 import { showError } from '@/lib/dialog';
 import { supabase } from '@/lib/supabase';
 
-/** Tables that carry a community_id column, so realtime can filter on it.
+/** Tables that carry a org_id column, so realtime can filter on it.
  * Others (e.g. journal_entries) rely on RLS alone to scope what's delivered. */
-const SCOPED_TABLES = new Set(['community_members', 'prayer_requests', 'events', 'announcements']);
+const SCOPED_TABLES = new Set(['memberships', 'prayer_requests', 'events', 'announcements']);
 
 const RELOAD_DEBOUNCE_MS = 250;
 
@@ -26,7 +26,7 @@ interface Options {
  * the first load shows a spinner; later reloads swap data in place. */
 export function useScreenData<T>(loader: (() => Promise<T>) | null, initial: T, options: Options = {}) {
   const { current } = useAuth();
-  const communityId = current?.community.id ?? null;
+  const orgId = current?.org.id ?? null;
   const [data, setData] = useState<T>(initial);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,7 +61,7 @@ export function useScreenData<T>(loader: (() => Promise<T>) | null, initial: T, 
         if (nowOnline && !wasOnline) reload();
         wasOnline = nowOnline;
       });
-      if (!realtimeKey || !communityId || isDemoMode()) return stopWatching;
+      if (!realtimeKey || !orgId || isDemoMode()) return stopWatching;
 
       // Coalesce bursts of changes into one reload.
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,7 +70,7 @@ export function useScreenData<T>(loader: (() => Promise<T>) | null, initial: T, 
         timer = setTimeout(reload, RELOAD_DEBOUNCE_MS);
       };
 
-      let channel = supabase.channel(`screen:${realtimeKey}:${communityId}:${Date.now()}`);
+      let channel = supabase.channel(`screen:${realtimeKey}:${orgId}:${Date.now()}`);
       for (const table of realtimeKey.split(',')) {
         channel = channel.on(
           'postgres_changes',
@@ -78,7 +78,7 @@ export function useScreenData<T>(loader: (() => Promise<T>) | null, initial: T, 
             event: '*',
             schema: 'public',
             table,
-            ...(SCOPED_TABLES.has(table) ? { filter: `community_id=eq.${communityId}` } : {}),
+            ...(SCOPED_TABLES.has(table) ? { filter: `org_id=eq.${orgId}` } : {}),
           },
           scheduleReload
         );
@@ -90,7 +90,7 @@ export function useScreenData<T>(loader: (() => Promise<T>) | null, initial: T, 
         clearTimeout(timer);
         supabase.removeChannel(channel);
       };
-    }, [reload, realtimeKey, communityId])
+    }, [reload, realtimeKey, orgId])
   );
 
   // Reload when the key changes (not on first render: focus already loads).

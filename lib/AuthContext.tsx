@@ -1,12 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { updateMyName } from '@/lib/data/account';
-import { fetchMemberships, type Membership } from '@/lib/data/communities';
+import { fetchIsPlatformAdmin, fetchMemberships, setMemberRole, type Membership } from '@/lib/data/orgs';
 import { unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { isDemoMode, setDemoMode } from '@/lib/demo/mode';
 import { demo, resetDemo } from '@/lib/demo/store';
-import type { CommunityRole, Profile } from '@/types/database';
+import type { OrgRole, Profile } from '@/types/database';
 
 interface AuthState {
   session: Session | null;
@@ -17,17 +17,19 @@ interface AuthState {
   loading: boolean;
   /** The signed-in person's profile (name). Null while loading. */
   profile: Profile | null;
-  /** Every community the person belongs to. Personal features need none. */
+  /** Every org the person belongs to. Personal features need none. */
   memberships: Membership[];
-  /** The community in focus on the Community and Events tabs, if any. */
+  /** The org in focus on the Community and Events tabs, if any. */
   current: Membership | null;
+  /** On the platform team: can set up new orgs. */
+  isPlatformAdmin: boolean;
   profileLoading: boolean;
-  /** Reloads profile and communities; `background` skips the loading state. */
+  /** Reloads profile and orgs; `background` skips the loading state. */
   refreshProfile: (options?: { background?: boolean }) => Promise<void>;
-  setCurrentCommunity: (communityId: string) => void;
+  setCurrentOrg: (orgId: string) => void;
   enterDemo: () => void;
-  /** Demo only: preview the app as a different role. */
-  setDemoRole: (role: CommunityRole) => void;
+  /** Demo only: preview the current org as a different role. */
+  setDemoRole: (role: OrgRole) => void;
   /** Saves a new display name and updates it everywhere in the app. */
   renameSelf: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -42,9 +44,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
 
   const refreshProfile = useCallback(async ({ background = false } = {}) => {
+    if (isDemoMode()) {
+      // The demo store is the source of truth; nothing to fetch.
+      setProfile(demo.profile());
+      setMemberships(demo.memberships());
+      return;
+    }
     if (!background) setProfileLoading(true);
     try {
       const { data: userData } = await supabase.auth.getUser();
@@ -52,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setProfile(null);
         setMemberships([]);
+        setIsPlatformAdmin(false);
         return;
       }
       const { data: row } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
@@ -60,10 +70,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         row ?? {
           id: user.id,
           display_name: String(user.user_metadata?.name ?? user.email ?? ''),
+          locale: 'en',
           created_at: user.created_at,
         }
       );
-      setMemberships(await fetchMemberships(user.id).catch(() => []));
+      const [list, platform] = await Promise.all([fetchMemberships(user.id).catch(() => []), fetchIsPlatformAdmin(user.id)]);
+      setMemberships(list);
+      setIsPlatformAdmin(platform);
     } finally {
       setProfileLoading(false);
     }
@@ -100,9 +113,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfileLoading(false);
   }, []);
 
-  const setDemoRole = useCallback((role: CommunityRole) => {
-    setMemberships((list) => list.map((m) => ({ ...m, member: { ...m.member, role } })));
-  }, []);
+  // The demo store enforces roles like the database does, so change it there
+  // too, for the org in focus only.
+  const setDemoRole = useCallback(
+    (role: OrgRole) => {
+      const focused = memberships.find((m) => m.org.id === currentId) ?? memberships[0];
+      if (!focused) return;
+      setMemberRole(focused.member.id, role);
+      setMemberships((list) => list.map((m) => (m.member.id === focused.member.id ? { ...m, member: { ...m.member, role } } : m)));
+    },
+    [memberships, currentId]
+  );
 
   const renameSelf = useCallback(async (name: string) => {
     await updateMyName(name);
@@ -117,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsDemo(false);
       setProfile(null);
       setMemberships([]);
+      setCurrentId(null);
       return;
     }
     // Stop notifications for this phone before the session ends.
@@ -125,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [isDemo]);
 
   const visible = signedIn ? memberships : [];
-  const current = visible.find((m) => m.community.id === currentId) ?? visible[0] ?? null;
+  const current = visible.find((m) => m.org.id === currentId) ?? visible[0] ?? null;
 
   return (
     <AuthContext.Provider
@@ -137,9 +159,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile: signedIn ? profile : null,
         memberships: visible,
         current,
+        isPlatformAdmin: signedIn && !isDemo && isPlatformAdmin,
         profileLoading: signedIn && profileLoading,
         refreshProfile,
-        setCurrentCommunity: setCurrentId,
+        setCurrentOrg: setCurrentId,
         enterDemo,
         setDemoRole,
         renameSelf,
