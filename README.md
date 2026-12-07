@@ -1,56 +1,102 @@
-# Welcome to your Expo app 👋
+# Satsang
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A calm daily companion for spiritual practice (a verse a day, a private
+journal, a daily reminder) and a simple shared space for a community
+(announcements, events, prayer requests). Hindu first; built so other
+traditions can join later. Australia first.
 
-## Get started
+"Satsang" is a working name, set once in `app.json` (`expo.name`).
 
-1. Install dependencies
+See `PRODUCT.md` (what and why), `DESIGN.md` (look and feel) and
+`docs/privacy-and-legal.md` (privacy, legal and launch checklist).
 
-   ```bash
-   npm install
-   ```
+## Try it without a backend
 
-2. Start the app
+Start the app and tap **Explore the demo** on the sign-in screen. Every
+screen works against an in-memory sample community (`lib/demo/store.ts`),
+reset each time you enter the demo.
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run the app
 
 ```bash
-npm run reset-project
+npx expo start --port 8082
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+- **Browser:** http://localhost:8082
+- **iPhone / iPad:** open Expo Go (signed in to the `rtyagi` account), on the
+  same Wi-Fi as the Mac, and scan the QR code in the terminal.
+- The phone app only works while this server is running on the Mac, until
+  there's a TestFlight build. If it won't open, check the server is still
+  running (it stops when the Mac sleeps or restarts).
 
-### Other setup steps
+## Project layout
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+| Folder | What's there |
+| --- | --- |
+| `app/` | Screens (Expo Router). `(tabs)/` Today, Journal, Community, Events; `(auth)/` sign-in, sign-up, verify, reset; `settings/`, `legal/`, `journal/`, `community/` |
+| `components/ui/` | Building blocks: Button, Card, Sheet, TextField, Screen header… |
+| `lib/` | Logic. `lib/data/` is all database access, each function with a demo branch |
+| `lib/readings.ts` | Daily verses and attribution |
+| `constants/` | Theme tokens, app name, business details |
+| `types/database.ts` | Database types (hand-written) |
+| `supabase/` | Migrations, auth config, email templates, database tests |
 
-## Learn more
+## Set up Supabase (one-time)
 
-To learn more about developing your project with Expo, look at the following resources:
+1. Create a project at supabase.com in the **Sydney** region.
+2. Create `.env` in this folder (it's git-ignored) with the project URL and
+   the **anon / publishable** key only. Never the service-role key.
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+   ```
+3. Link and push the schema and auth settings:
+   ```bash
+   npx supabase login --name rajs-macbook-air
+   npx supabase link --project-ref <ref>
+   npx supabase db push
+   npx supabase config push
+   ```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### Email
 
-## Join the community
+Supabase's built-in sender only delivers to members of your Supabase
+organisation (about 2 emails an hour), so **new users won't get their
+sign-up code until custom SMTP is set up**. Plan: Gmail SMTP with an App
+Password (smtp.gmail.com, port 465) in the Supabase dashboard; later a domain
+and Resend. Then uncomment the branded templates in `supabase/config.toml`.
+For testing before that: Dashboard → Authentication → Users → confirm the user.
 
-Join our community of developers creating universal apps.
+## Checks
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx tsc --noEmit
+npx eslint app components lib constants
+npx jest
+npm run test:db
+```
+
+`test:db` runs every migration in PGlite and checks each security rule as
+different users (journal privacy, leaders-only and anonymous requests, roles,
+deletion).
+
+## What's built
+
+- Sign up (age band, parent agreement for 13 to 15, terms consent, separate
+  faith-information consent), 6-digit email code, sign in, reset password,
+  sign out
+- Today: greeting, verse of the day with attribution, reminder, community glance
+- Journal: private entries, optionally on a verse
+- Community: announcements (leaders post), prayer requests with visibility
+  choice and "I'm praying", members and roles, join by code, start a community
+- Events: upcoming events by day
+- Daily reminder (local notification), community push notification plumbing
+- Settings, guides, legal pages, report a problem, delete account, licences
+- Light and dark mode, offline banner
+
+## Known gaps / next steps
+
+- Leaders can't add events in the app yet (needs a date picker)
+- Full Gita text import (only a starter set of verses)
+- Database triggers that send community push notifications
+- App icon and splash artwork, EAS project ID, TestFlight
