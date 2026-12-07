@@ -117,6 +117,10 @@ export type PrayerRequest = {
   created_at: string;
 };
 
+export type EventRepeat = 'none' | 'weekly' | 'fortnightly' | 'monthly';
+export type RsvpStatus = 'going' | 'maybe' | 'no';
+
+/** One dated event. Repeating events are one row per date sharing a series_id. */
 export type OrgEvent = {
   id: string;
   org_id: string;
@@ -127,6 +131,32 @@ export type OrgEvent = {
   ends_at: string | null;
   created_by: string | null;
   created_at: string;
+  /** Everyone, or only the groups in event_segments. */
+  audience: NoticeAudience;
+  series_id: string | null;
+  repeat: EventRepeat;
+  /** Most people (adults + children) who can say they're going. */
+  capacity: number | null;
+  rsvp_enabled: boolean;
+};
+
+export type EventRsvp = {
+  event_id: string;
+  user_id: string;
+  status: RsvpStatus;
+  adults: number;
+  children: number;
+  updated_at: string;
+};
+
+export type RsvpSummary = {
+  event_id: string;
+  going_people: number;
+  going_households: number;
+  maybe_households: number;
+  my_status: RsvpStatus | null;
+  my_adults: number | null;
+  my_children: number | null;
 };
 
 export type NoticeAudience = 'everyone' | 'segments';
@@ -214,7 +244,13 @@ export type Database = {
         'id' | 'created_at' | 'author_id' | 'author_name' | 'prayer_count',
         'visibility' | 'answered_at'
       >;
-      events: TableDef<OrgEvent, 'id' | 'created_at' | 'created_by', 'details' | 'location' | 'ends_at'>;
+      events: TableDef<
+        OrgEvent,
+        'id' | 'created_at' | 'created_by',
+        'details' | 'location' | 'ends_at' | 'audience' | 'series_id' | 'repeat' | 'capacity' | 'rsvp_enabled'
+      >;
+      event_segments: TableDef<{ event_id: string; segment_id: string }, never>;
+      event_rsvps: TableDef<EventRsvp, 'updated_at'>;
       announcements: TableDef<
         Announcement,
         'id' | 'created_at' | 'created_by' | 'author_name' | 'published_at' | 'status',
@@ -259,6 +295,29 @@ export type Database = {
       announcement_read_stats: {
         Args: { target_org_id: string };
         Returns: { announcement_id: string; audience_count: number; read_count: number }[];
+      };
+      create_event: {
+        Args: {
+          target_org_id: string;
+          event_title: string;
+          event_starts_at: string;
+          event_ends_at?: string | null;
+          event_location?: string | null;
+          event_details?: string | null;
+          segment_ids?: string[] | null;
+          repeat_rule?: EventRepeat;
+          occurrences?: number;
+          event_capacity?: number | null;
+          allow_rsvp?: boolean;
+        };
+        Returns: OrgEvent[];
+      };
+      delete_event: { Args: { target_event_id: string; and_following?: boolean }; Returns: number };
+      set_rsvp: { Args: { target_event_id: string; rsvp_status: RsvpStatus; adult_count?: number; child_count?: number }; Returns: EventRsvp };
+      event_rsvp_summaries: { Args: { target_org_id: string; from_time: string }; Returns: RsvpSummary[] };
+      event_rsvp_list: {
+        Args: { target_event_id: string };
+        Returns: { display_name: string; status: RsvpStatus; adults: number; children: number; updated_at: string }[];
       };
       pray_for_request: { Args: { target_request_id: string }; Returns: number };
       list_prayer_requests: { Args: { target_org_id: string }; Returns: (PrayerRequest & { prayed: boolean })[] };

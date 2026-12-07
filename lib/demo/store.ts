@@ -1,4 +1,5 @@
 import type { NewNotice, Notice, ReadStats } from '@/lib/data/announcements';
+import type { EventItem, NewEvent, RsvpPerson } from '@/lib/data/events';
 import type {
   Announcement,
   JournalEntry,
@@ -9,6 +10,7 @@ import type {
   PrayerRequest,
   Profile,
   RequestVisibility,
+  RsvpStatus,
   Segment,
   SegmentKind,
   Tradition,
@@ -56,7 +58,9 @@ interface DemoDb {
   requests: PrayerRequest[];
   /** Request ids the demo user has said they're praying for. */
   prayedFor: Set<string>;
-  events: OrgEvent[];
+  events: (OrgEvent & { segment_ids: string[] })[];
+  /** event id → user id → answer. */
+  rsvps: Record<string, Record<string, { status: RsvpStatus; adults: number; children: number }>>;
   announcements: (Announcement & { segment_ids: string[] })[];
   /** Notice ids the demo user has opened. */
   reads: Set<string>;
@@ -215,30 +219,61 @@ function seed(): DemoDb {
     hour: number,
     durationHours: number,
     location: string,
-    details: string | null
-  ): OrgEvent => ({
-    id: uid('event'),
-    org_id,
-    title,
-    details,
-    location,
-    starts_at: atDay(days, hour),
-    ends_at: atDay(days, hour + durationHours),
-    created_by: org_id === T ? 'demo-anand' : 'demo-gurdeep',
-    created_at: minutesAgo(60 * 24 * 7),
-  });
-  const events: OrgEvent[] = [
-    event(T, 'Bhagavad Gita study circle', wednesday, 19, 1, 'Hall, room 2', 'Chapter 3 this week. All welcome, no experience needed.'),
-    event(T, 'Sunday satsang and kirtan', sunday, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.'),
-    event(T, 'Youth bhajan practice', sunday + 2, 17, 1, 'Music room', null),
-    event(T, 'Volunteer morning: garden and cleaning', sunday + 6, 8, 3, 'Temple grounds', 'Gloves provided. Bring a water bottle.'),
-    event(T, 'Sunday satsang and kirtan', sunday + 7, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.'),
+    details: string | null,
+    extra: Partial<OrgEvent> & { segment_ids?: string[] } = {}
+  ): OrgEvent & { segment_ids: string[] } => {
+    const { segment_ids = [], ...rest } = extra;
+    return {
+      id: uid('event'),
+      org_id,
+      title,
+      details,
+      location,
+      starts_at: atDay(days, hour),
+      ends_at: atDay(days, hour + durationHours),
+      created_by: org_id === T ? 'demo-anand' : 'demo-gurdeep',
+      created_at: minutesAgo(60 * 24 * 7),
+      audience: segment_ids.length ? 'segments' : 'everyone',
+      series_id: null,
+      repeat: 'none',
+      capacity: null,
+      rsvp_enabled: true,
+      ...rest,
+      segment_ids,
+    };
+  };
+  const weekly = (seriesId: string) => ({ series_id: seriesId, repeat: 'weekly' as const });
+  const events = [
+    event(T, 'Bhagavad Gita study circle', wednesday, 19, 1, 'Hall, room 2', 'Chapter 3 this week. All welcome, no experience needed.', weekly('series-gita')),
+    event(T, 'Bhagavad Gita study circle', wednesday + 7, 19, 1, 'Hall, room 2', 'Chapter 4. All welcome, no experience needed.', weekly('series-gita')),
+    event(T, 'Sunday satsang and kirtan', sunday, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.', weekly('series-satsang')),
+    event(T, 'Youth bhajan practice', sunday + 2, 17, 1, 'Music room', null, { segment_ids: [segmentId(T, 'Youth')] }),
+    event(T, 'Volunteer morning: garden and cleaning', sunday + 6, 8, 3, 'Temple grounds', 'Gloves provided. Bring a water bottle.', {
+      segment_ids: [segmentId(T, 'Volunteers')],
+      capacity: 12,
+    }),
+    event(T, 'Sunday satsang and kirtan', sunday + 7, 10, 2, 'Main hall', 'Bhajans, a short talk and prasad afterwards.', weekly('series-satsang')),
+    event(T, 'Diwali dinner', sunday + 12, 18, 3, 'Main hall', 'A shared vegetarian dinner. Please RSVP so the kitchen knows numbers.', { capacity: 80 }),
     event(G, 'Sukhmani Sahib path', saturday, 8, 2, 'Darbar hall', 'Join the sangat for the path. Langar follows.'),
-    event(G, 'Sunday diwan and langar', sunday, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.'),
-    event(G, 'Punjabi and Gurmat class (ages 6–12)', sunday + 1, 16, 1, 'Classroom 1', 'Gurmukhi reading and Sakhis. Parents, please collect on time.'),
-    event(G, 'Youth kirtan practice', sunday + 3, 18, 1, 'Classroom 2', null),
-    event(G, 'Sunday diwan and langar', sunday + 7, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.'),
+    event(G, 'Sunday diwan and langar', sunday, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.', weekly('series-diwan')),
+    event(G, 'Punjabi and Gurmat class (ages 6–12)', sunday + 1, 16, 1, 'Classroom 1', 'Gurmukhi reading and Sakhis. Parents, please collect on time.', {
+      segment_ids: [segmentId(G, 'Punjabi school parents')],
+      capacity: 25,
+    }),
+    event(G, 'Youth kirtan practice', sunday + 3, 18, 1, 'Classroom 2', null, { segment_ids: [segmentId(G, 'Youth')] }),
+    event(G, 'Sunday diwan and langar', sunday + 7, 10, 3, 'Darbar hall', 'Kirtan, katha and Ardas, then langar in the hall downstairs.', weekly('series-diwan')),
   ];
+  // Sample answers from the fictional members.
+  const rsvps: DemoDb['rsvps'] = {};
+  const answer = (title: string, nth: number, people: [string, RsvpStatus, number, number][]) => {
+    const e = events.filter((x) => x.title === title)[nth];
+    rsvps[e.id] = Object.fromEntries(people.map(([u, status, adults, children]) => [u, { status, adults, children }]));
+  };
+  answer('Sunday satsang and kirtan', 0, [['demo-vikram', 'going', 2, 1], ['demo-kavita', 'going', 1, 0], ['demo-sunita', 'maybe', 1, 0], ['demo-meera', 'going', 2, 2]]);
+  answer('Diwali dinner', 0, [['demo-vikram', 'going', 2, 1], ['demo-kavita', 'going', 2, 2], ['demo-arjun', 'going', 1, 0], ['demo-anand', 'maybe', 2, 0]]);
+  answer('Volunteer morning: garden and cleaning', 0, [['demo-vikram', 'going', 1, 0], ['demo-sunita', 'going', 1, 0]]);
+  answer('Sunday diwan and langar', 0, [['demo-manjit', 'going', 2, 2], ['demo-jaswinder', 'going', 1, 0], ['demo-harpreet', 'going', 2, 1], ['demo-navdeep', 'maybe', 1, 1]]);
+  answer('Punjabi and Gurmat class (ages 6–12)', 0, [['demo-amrit', 'going', 1, 2], ['demo-navdeep', 'going', 1, 1]]);
 
   const notice = (
     org_id: string,
@@ -293,7 +328,7 @@ function seed(): DemoDb {
   const reads = new Set(announcements.filter((n) => n.status === 'sent' && Date.now() - Date.parse(n.created_at) > 3 * 24 * 3600 * 1000).map((n) => n.id));
   const otherReads = Object.fromEntries(announcements.map((n, i) => [n.id, [5, 2, 5, 0, 0, 5, 2, 1, 0][i] ?? 0]));
 
-  return { profile, traditions, orgs, members, segments, segmentMembers, journal, requests, prayedFor: new Set(), events, announcements, reads, otherReads };
+  return { profile, traditions, orgs, members, segments, segmentMembers, journal, requests, prayedFor: new Set(), events, rsvps, announcements, reads, otherReads };
 }
 
 let db: DemoDb = seed();
@@ -450,21 +485,92 @@ export const demo = {
     db.requests = db.requests.filter((r) => r.id !== id);
   },
 
-  // Events
-  events: (orgId: string) =>
-    db.events
-      .filter((e) => e.org_id === orgId)
+  // Events: the same visibility and capacity rules as the database
+  events: (orgId: string, fromIso = ''): EventItem[] => {
+    const role = myRole(orgId);
+    const isLeader = role === 'admin' || role === 'teacher';
+    const mine = mySegmentIds(orgId);
+    return db.events
+      .filter((e) => e.org_id === orgId && (e.ends_at ?? e.starts_at) >= fromIso)
+      .filter((e) => isLeader || e.audience === 'everyone' || e.segment_ids.some((id) => mine.includes(id)))
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-      .map(copy),
-  addEvent: (row: Omit<OrgEvent, 'id' | 'created_at' | 'created_by'>) => {
-    const role = myRole(row.org_id);
-    if (role !== 'admin' && role !== 'teacher') throw new Error('Only admins and teachers can add events.');
-    const e: OrgEvent = { ...row, id: uid('event'), created_by: DEMO_USER_ID, created_at: new Date().toISOString() };
-    db.events.push(e);
-    return copy(e);
+      .map((e) => {
+        const answers = Object.values(db.rsvps[e.id] ?? {});
+        const me = db.rsvps[e.id]?.[DEMO_USER_ID];
+        return {
+          ...e,
+          segment_ids: [...e.segment_ids],
+          going_people: answers.filter((a) => a.status === 'going').reduce((n, a) => n + a.adults + a.children, 0),
+          going_households: answers.filter((a) => a.status === 'going').length,
+          maybe_households: answers.filter((a) => a.status === 'maybe').length,
+          my_status: me?.status ?? null,
+          my_adults: me?.adults ?? 1,
+          my_children: me?.children ?? 0,
+        };
+      });
   },
-  deleteEvent: (id: string) => {
-    db.events = db.events.filter((e) => e.id !== id);
+  addEvent: (orgId: string, n: NewEvent) => {
+    const role = myRole(orgId);
+    if (role !== 'admin' && role !== 'teacher') throw new Error('Only admins and teachers can add events.');
+    if (n.segmentIds.some((id) => db.segments.find((s) => s.id === id)?.org_id !== orgId)) throw new Error('Unknown group.');
+    const count = n.repeat === 'none' ? 1 : n.occurrences;
+    const seriesId = n.repeat === 'none' ? null : uid('series');
+    for (let i = 0; i < count; i++) {
+      const shift = (d: Date) => {
+        const x = new Date(d);
+        if (n.repeat === 'weekly') x.setDate(x.getDate() + 7 * i);
+        if (n.repeat === 'fortnightly') x.setDate(x.getDate() + 14 * i);
+        if (n.repeat === 'monthly') x.setMonth(x.getMonth() + i);
+        return x.toISOString();
+      };
+      db.events.push({
+        id: uid('event'),
+        org_id: orgId,
+        title: n.title.trim(),
+        details: n.details.trim() || null,
+        location: n.location.trim() || null,
+        starts_at: shift(n.startsAt),
+        ends_at: n.endsAt ? shift(n.endsAt) : null,
+        created_by: DEMO_USER_ID,
+        created_at: new Date().toISOString(),
+        audience: n.segmentIds.length ? 'segments' : 'everyone',
+        series_id: seriesId,
+        repeat: n.repeat,
+        capacity: n.capacity,
+        rsvp_enabled: n.rsvpEnabled,
+        segment_ids: [...new Set(n.segmentIds)],
+      });
+    }
+  },
+  deleteEvent: (id: string, andFollowing = false) => {
+    const target = db.events.find((e) => e.id === id);
+    if (!target) return;
+    db.events = db.events.filter((e) =>
+      andFollowing && target.series_id ? !(e.series_id === target.series_id && e.starts_at >= target.starts_at) : e.id !== id
+    );
+  },
+  setRsvp: (eventId: string, status: RsvpStatus, adults = 1, children = 0) => {
+    const e = db.events.find((x) => x.id === eventId);
+    if (!e || !e.rsvp_enabled) throw new Error('This event doesn’t take RSVPs.');
+    if (status === 'going' && e.capacity !== null) {
+      const taken = Object.entries(db.rsvps[eventId] ?? {})
+        .filter(([u, a]) => u !== DEMO_USER_ID && a.status === 'going')
+        .reduce((n, [, a]) => n + a.adults + a.children, 0);
+      if (taken + adults + children > e.capacity) throw new Error('Sorry, this event is full.');
+    }
+    db.rsvps[eventId] = { ...db.rsvps[eventId], [DEMO_USER_ID]: { status, adults: status === 'no' ? 0 : adults, children: status === 'no' ? 0 : children } };
+  },
+  withdrawRsvp: (eventId: string) => {
+    if (db.rsvps[eventId]) delete db.rsvps[eventId][DEMO_USER_ID];
+  },
+  rsvpList: (eventId: string): RsvpPerson[] => {
+    const e = db.events.find((x) => x.id === eventId);
+    const role = e ? myRole(e.org_id) : null;
+    if (!e || (role !== 'admin' && role !== 'teacher')) return [];
+    const order = { going: 0, maybe: 1, no: 2 };
+    return Object.entries(db.rsvps[eventId] ?? {})
+      .map(([u, a]) => ({ display_name: db.members.find((m) => m.org_id === e.org_id && m.user_id === u)?.display_name ?? 'Member', ...a }))
+      .sort((a, b) => order[a.status] - order[b.status] || a.display_name.localeCompare(b.display_name));
   },
 
   // Notices: the same visibility rules as the database. Due scheduled

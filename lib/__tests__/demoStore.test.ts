@@ -1,6 +1,21 @@
+import type { NewEvent } from '@/lib/data/events';
 import { demo, DEMO_GURDWARA_ID, DEMO_TEMPLE_ID, DEMO_USER_ID, resetDemo } from '@/lib/demo/store';
 
 const CID = DEMO_TEMPLE_ID;
+
+const newEvent = (over: Partial<NewEvent> = {}): NewEvent => ({
+  title: 'Event',
+  startsAt: new Date(Date.now() + 86400000),
+  endsAt: null,
+  location: '',
+  details: '',
+  segmentIds: [],
+  repeat: 'none',
+  occurrences: 1,
+  capacity: null,
+  rsvpEnabled: true,
+  ...over,
+});
 
 beforeEach(resetDemo);
 
@@ -77,10 +92,7 @@ describe('demo store mirrors the database rules', () => {
     const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
     demo.setMemberRole(me.id, 'teacher');
     expect(() => demo.addAnnouncement(DEMO_TEMPLE_ID, { title: 'Hi', body: 'There', segmentIds: [], sendAt: null, repeat: 'none', pinned: false })).toThrow();
-    const start = new Date().toISOString();
-    expect(() =>
-      demo.addEvent({ org_id: DEMO_TEMPLE_ID, title: 'Class', details: null, location: null, starts_at: start, ends_at: null })
-    ).not.toThrow();
+    expect(() => demo.addEvent(DEMO_TEMPLE_ID, newEvent({ title: 'Class' }))).not.toThrow();
   });
 
   it('shows group notices only to people in that group, but admins see all', () => {
@@ -110,5 +122,36 @@ describe('demo store mirrors the database rules', () => {
     demo.markRead([fresh.id]);
     expect(demo.readStats(DEMO_TEMPLE_ID)[fresh.id].reads).toBe(before + 1);
     expect(demo.announcements(DEMO_TEMPLE_ID).find((n) => n.id === fresh.id)?.read).toBe(true);
+  });
+
+  it('creates every date of a repeating event, and removes "this and following"', () => {
+    demo.addEvent(DEMO_TEMPLE_ID, newEvent({ title: 'Havan', repeat: 'fortnightly', occurrences: 4 }));
+    const havans = demo.events(DEMO_TEMPLE_ID).filter((e) => e.title === 'Havan');
+    expect(havans).toHaveLength(4);
+    expect(Math.round((Date.parse(havans[1].starts_at) - Date.parse(havans[0].starts_at)) / 86400000)).toBe(14);
+    demo.deleteEvent(havans[2].id, true);
+    expect(demo.events(DEMO_TEMPLE_ID).filter((e) => e.title === 'Havan')).toHaveLength(2);
+  });
+
+  it('counts RSVPs and refuses going beyond capacity', () => {
+    demo.addEvent(DEMO_TEMPLE_ID, newEvent({ title: 'Small', capacity: 3 }));
+    const small = demo.events(DEMO_TEMPLE_ID).find((e) => e.title === 'Small')!;
+    expect(() => demo.setRsvp(small.id, 'going', 2, 2)).toThrow();
+    demo.setRsvp(small.id, 'going', 2, 1);
+    const after = demo.events(DEMO_TEMPLE_ID).find((e) => e.id === small.id)!;
+    expect(after).toMatchObject({ going_people: 3, going_households: 1, my_status: 'going', my_children: 1 });
+    demo.withdrawRsvp(small.id);
+    expect(demo.events(DEMO_TEMPLE_ID).find((e) => e.id === small.id)?.my_status).toBeNull();
+  });
+
+  it('shows group events only to that group, but leaders see all and the RSVP list', () => {
+    const youthEvent = (e: { title: string }) => e.title === 'Youth bhajan practice';
+    expect(demo.events(DEMO_TEMPLE_ID).some(youthEvent)).toBe(true);
+    const dinner = demo.events(DEMO_TEMPLE_ID).find((e) => e.title === 'Diwali dinner')!;
+    expect(demo.rsvpList(dinner.id).length).toBeGreaterThan(0);
+    const me = demo.members(DEMO_TEMPLE_ID).find((m) => m.user_id === DEMO_USER_ID)!;
+    demo.setMemberRole(me.id, 'member');
+    expect(demo.events(DEMO_TEMPLE_ID).some(youthEvent)).toBe(false);
+    expect(demo.rsvpList(dinner.id)).toHaveLength(0);
   });
 });

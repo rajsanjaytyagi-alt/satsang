@@ -51,6 +51,7 @@ function RootStack() {
         <Stack.Screen name="org/members" options={{ title: t('members.screenTitle') }} />
         <Stack.Screen name="org/groups" options={{ title: t('groups.screenTitle') }} />
         <Stack.Screen name="org/settings" options={{ title: t('orgSettings.screenTitle') }} />
+        <Stack.Screen name="events/[id]" options={{ title: t('events.screenTitle') }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
         <Stack.Screen name="settings/profile" options={{ title: 'Profile' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
