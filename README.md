@@ -32,10 +32,6 @@ other traditions and languages can join without restructuring.
 
 ## Screenshots
 
-<!--
-  Screens to capture (375 × 812, from "Explore the demo" on the sign-in screen),
-  saved to docs/screenshots/, then uncomment this table:
-
 | Today | Journal | Community | Events |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/today.png" width="190" alt="Today: verse of the day" /> | <img src="docs/screenshots/journal.png" width="190" alt="Private journal" /> | <img src="docs/screenshots/community.png" width="190" alt="Community notices" /> | <img src="docs/screenshots/events.png" width="190" alt="Upcoming events" /> |
@@ -43,10 +39,6 @@ other traditions and languages can join without restructuring.
 | Event and RSVP | Add an event | Members and roles | Dark mode |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/event-detail.png" width="190" alt="Event page with RSVP" /> | <img src="docs/screenshots/add-event.png" width="190" alt="Adding an event" /> | <img src="docs/screenshots/members.png" width="190" alt="Members and roles" /> | <img src="docs/screenshots/dark-mode.png" width="190" alt="Today in dark mode" /> |
--->
-
-_Screenshots coming shortly. In the meantime, run the app and tap
-**Explore the demo** to see every screen._
 
 ## Key features
 
