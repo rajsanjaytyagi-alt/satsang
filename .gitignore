@@ -44,3 +44,11 @@ example
 
 # Supabase keys live here; never commit
 .env
+!.env.example
+
+# Local AI assistant settings
+.claude/
+
+# Test output and logs
+coverage/
+*.log
