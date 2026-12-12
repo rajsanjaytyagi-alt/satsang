@@ -127,7 +127,7 @@ satsang/
 │   ├── migrations/       # Tables, RLS policies and functions, in order
 │   ├── templates/        # Email templates
 │   └── tests/            # Migration and RLS tests (PGlite)
-└── docs/                 # Product plan, privacy and legal notes
+└── docs/                 # Privacy and legal notes
 ```
 
 **Design decisions**
